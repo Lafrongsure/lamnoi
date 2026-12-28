@@ -24,7 +24,7 @@ function say(t, l) {
   speechSynthesis.speak(u);
 }
 async function copy(t, b) { try { await navigator.clipboard.writeText(t); b.textContent = 'คัดลอกแล้ว'; } catch { b.textContent = 'คัดลอกไม่ได้'; } }
-function show(dlg, ...kids) { dlg.replaceChildren(...kids); if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0; }
+function show(dlg, ...kids) { dlg.replaceChildren(...kids.flat(2).filter(Boolean)); if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0; }
 document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d && d.id !== 'big') d.close(); }));
 function enlarge(t, l, m) { show($('#big'), el('button', { textContent: 'ปิด', onclick: () => $('#big').close() }), el('div', { className: 't', lang: l, textContent: t }), m && el('div', { className: 'm', textContent: m })); }
 const same = (a, b) => a.t === b.t && a.l === b.l;
@@ -151,12 +151,12 @@ function hi(s, forms, l) {
   const m = s.match(new RegExp(l === 'en' ? `\\b(${forms.map(f => f.replace(/[^\w' -]/g, '.')).join('|')})\\b` : forms[0], 'i'));
   return m ? [s.slice(0, m.index), el('mark', { textContent: m[0] }), s.slice(m.index + m[0].length)] : [s];
 }
-const wordRow = (w, l, back) => el('button', { className: 'row', onclick: () => word(w, l, w, back) }, el('span', { className: 'f', lang: l, textContent: w }), el('span', { className: 'r', textContent: N.reading(N.findKey(w, l) || w, l) }), tha(w, l), l !== 'th' && el('span', { className: 'm', textContent: N.gloss(w, l, 'th').slice(0, 3).join(', ') || N.data[l][w]?.[2] || '' }));
+const wordRow = (w, l, back) => el('button', { className: 'row', onclick: () => { const k = N.findKey(w, l); k ? word(k, l, w, back) : show($('#word'), closer(back), resultCard(w, l, N.readLine(w, l), LANG[l], '')); } }, el('span', { className: 'f', lang: l, textContent: w }), el('span', { className: 'r', textContent: N.reading(N.findKey(w, l) || w, l) }), tha(w, l), l !== 'th' && el('span', { className: 'm', textContent: (N.findKey(w, l) && (N.gloss(N.findKey(w, l), l, 'th').slice(0, 3).join(', ') || N.data[l][w]?.[2])) || '' }));
 
 // ---- แปล ----
 function setLang(a, b) { from = a; to = b === a ? (a === 'th' ? 'en' : 'th') : b; $('#from').value = from; $('#to').value = to; store.set('from', from); store.set('to', to); }
 async function run() {
-  const text = $('#in').value.trim(), out = $('#out'), my = ++seq;
+  const text = $('#in').value.trim(), out = $('#out'), my = ++seq; clearTimeout(tmNet);
   $('#clr').hidden = !$('#in').value; if (!text) return out.replaceChildren();
   const d = N.detect(text, from); if (d !== from) setLang(d, from === 'th' ? 'th' : to === d ? from : to);
   if (!N.data[from] || !N.data[to]) out.replaceChildren(el('p', { className: 'note', textContent: 'กำลังเปิดพจนานุกรม…' }));
@@ -174,10 +174,16 @@ async function run() {
     }
     if (from !== 'th') kids.push(el('button', { className: 'btn', style: 'margin-top:12px', textContent: 'ดูความหมายเต็มและประโยคตัวอย่าง', onclick: () => word(key, from, text) }));
   }
+  const local = !kids.length && !key ? N.offline(text, from, to) : null;
+  if (local) kids.push(resultCard(local, to, N.readLine(local, to), `${LANG[to]} · แปลในเครื่อง`, text));
+  const sure = kids.length > 0 || !!key;
   if (!key || ph.length && !kids.length) kids.push(wordsBlock(text, from, to));
   if (ph.length) kids.push(el('h2', { textContent: 'ประโยคใกล้เคียงที่เตรียมไว้' }), el('div', {}, ph.map(x => phraseRow(x[1], to, from))));
   out.replaceChildren(el('div', { id: 'full' }), ...kids);
+  // ยังไม่มีคำแปลทั้งประโยค: ใช้เน็ตแปลให้เองหลังหยุดพิมพ์
+  if (!sure && auto) { const t = mt[mtKey(text, from, to)]; if (t) full(text, t, from, to); else if (navigator.onLine) { $('#full').replaceChildren(el('p', { className: 'note', textContent: 'กำลังแปลทั้งประโยค…' })); clearTimeout(tmNet); tmNet = setTimeout(() => my === seq && goNet(text), 900); } else full(text, null, from, to, 'offline'); }
 }
+let auto = store.get('auto', true), tmNet; const mt = store.get('mt', {}), mtKey = (t, a, b) => `${a}>${b}:${t}`;
 const MT = { th: 'th', zh: 'zh-CN', ja: 'ja', en: 'en', ko: 'ko' };
 async function online(text, a, b) { // MyMemory: ฟรี ไม่ต้องใช้คีย์ จำกัด ~500 ไบต์ต่อครั้ง
   const parts = [], enc = new TextEncoder(); let cur = '';
@@ -190,15 +196,24 @@ async function online(text, a, b) { // MyMemory: ฟรี ไม่ต้อง
   }
   return r.join(b === 'zh' || b === 'ja' ? '' : ' ');
 }
-$('#net').onclick = async () => {
-  const text = $('#in').value.trim(); if (!text) return $('#in').focus();
-  const b = $('#net'); b.disabled = true; b.textContent = 'กำลังแปล…'; await run();
-  const [a, z] = [from, to], my = seq; let box;
-  try { const t = await online(text, a, z); await N.needFor(z, 'th').catch(() => {}); box = resultCard(t, z, N.data[z] ? N.readLine(t, z) : '', `${LANG[z]} · แปลผ่านเน็ต`, text); }
-  catch (e) { box = el('p', { className: 'note', textContent: e.message === 'quota' ? 'วันนี้ใช้โควตาแปลออนไลน์ครบแล้ว ดูความหมายทีละคำด้านล่างแทนได้' : 'ตอนนี้แปลทั้งประโยคไม่ได้เพราะต่อเน็ตไม่ได้ ดูความหมายทีละคำด้านล่าง หรือคัดลอกไปวางในแอป "แปลภาษา" ของ iPhone' }); }
-  if (my === seq && $('#full')) $('#full').replaceChildren(box);
+// แสดงผลแปลทั้งประโยค หรือบอกว่าแปลไม่ได้เพราะอะไร พร้อมทางออก
+async function full(text, t, a, z, why) {
+  if (t) await N.needFor(z, 'th').catch(() => {});
+  const g = `https://translate.google.com/?sl=${MT[a]}&tl=${MT[z]}&op=translate&text=${encodeURIComponent(text)}`;
+  const box = t ? resultCard(t, z, N.data[z] ? N.readLine(t, z) : '', `${LANG[z]} · แปลผ่านเน็ต`, text)
+    : el('div', {}, el('p', { className: 'note', textContent: why === 'offline' ? 'ประโยคนี้ต้องใช้เน็ตแปล ตอนนี้ดูความหมายทีละคำก่อน หรือคัดลอกไปวางในแอป "แปลภาษา" ของ iPhone' : why === 'quota' ? 'โควตาแปลฟรีของวันนี้เต็มแล้ว ดูทีละคำด้านล่าง หรือ' : 'ตัวแปลออนไลน์ไม่ตอบ ดูทีละคำด้านล่าง หรือ' }), why !== 'offline' && el('a', { className: 'btn link', href: g, target: '_blank', rel: 'noopener', textContent: 'เปิดประโยคนี้ใน Google Translate' }));
+  if ($('#full') && $('#in').value.trim() === text) $('#full').replaceChildren(box);
+}
+async function goNet(text) {
+  const [a, z] = [from, to], b = $('#net'); b.disabled = true; b.textContent = 'กำลังแปล…';
+  try {
+    const k = mtKey(text, a, z), t = mt[k] || await online(text, a, z);
+    if (!mt[k]) { mt[k] = t; const ks = Object.keys(mt); if (ks.length > 300) delete mt[ks[0]]; store.set('mt', mt); }
+    await full(text, t, a, z);
+  } catch (e) { await full(text, null, a, z, !navigator.onLine ? 'offline' : e.message === 'quota' ? 'quota' : 'api'); }
   b.disabled = false; b.textContent = 'แปลทั้งประโยค';
-};
+}
+$('#net').onclick = async () => { const text = $('#in').value.trim(); if (!text) return $('#in').focus(); await run(); clearTimeout(tmNet); await goNet(text); };
 let tm; $('#in').addEventListener('input', () => { clearTimeout(tm); $('#clr').hidden = !$('#in').value; tm = setTimeout(run, 300); });
 $('#clr').onclick = () => { $('#in').value = ''; $('#ocr').replaceChildren(); run(); $('#in').focus(); };
 $('#from').onchange = e => { const o = from; setLang(e.target.value, to === e.target.value ? o : to); run(); };
@@ -281,7 +296,8 @@ function about(msg) {
   show($('#info'), el('div', { className: 'x-row' }, el('span'), el('button', { textContent: 'ปิด', onclick: () => $('#info').close() })),
     msg && el('h2', { textContent: msg }),
     el('p', { textContent: 'ไม่มีเน็ต: ใช้ประโยคจำเป็น ค้นคำ ดูตัวอย่าง อ่านรูป และแปลทีละคำได้' }),
-    el('p', { textContent: 'มีเน็ต: ปุ่ม "แปลทั้งประโยค" จะส่งข้อความไปแปลที่ MyMemory จึงไม่ควรใส่ข้อมูลส่วนตัว' }),
+    el('p', { textContent: 'มีเน็ต: ประโยคที่แปลในเครื่องไม่ได้จะถูกส่งไปแปลที่ MyMemory เองหลังหยุดพิมพ์ จึงไม่ควรใส่ข้อมูลส่วนตัว' }),
+    el('button', { className: 'btn', textContent: auto ? 'ปิดการแปลผ่านเน็ตอัตโนมัติ' : 'เปิดการแปลผ่านเน็ตอัตโนมัติ', onclick: () => { auto = !auto; store.set('auto', auto); $('#info').close(); run(); } }), ' ',
     el('button', { className: 'btn', textContent: showTh ? 'ซ่อนคำอ่านไทย' : 'แสดงคำอ่านไทย', onclick: () => { showTh = !showTh; store.set('thread', showTh); $('#info').close(); run(); renderPh(); } }),
     el('p', { className: 'note', textContent: 'คำอ่านไทยเป็นเสียงใกล้เคียง กดฟังเสียงประกอบจะแม่นกว่า' }),
     el('p', { className: 'note', textContent: 'บน iPhone: เปิดใน Safari กดปุ่มแชร์ แล้วเลือก "เพิ่มไปยังหน้าจอโฮม" จากนั้นเปิดแอปจากหน้าจอโฮมแล้วกดเก็บไว้ใช้ออฟไลน์อีกครั้ง' }),

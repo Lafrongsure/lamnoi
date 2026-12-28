@@ -1,3 +1,4 @@
+import { pattern, EXTRA } from './pattern.js';
 import { thaiPinyin, thaiKana, thaiHangul, thaiIPA } from './thairead.js';
 // ตัวตัดคำ + เปิดพจนานุกรม ทำงานในเครื่องทั้งหมด ไม่ต้องใช้เน็ต
 const D = {};                       // ข้อมูลที่โหลดแล้ว
@@ -19,14 +20,17 @@ const PATCH = {
 };
 const load = n => D[n] ? D[n] : (loading[n] ||= fetch(`data/${n}.json`)
   .then(r => { if (!r.ok) throw new Error(n); return r.json(); })
-  .then(j => { for (const [k, v] of Object.entries(PATCH[n] || {})) if (j[k]) j[k][1] = v; return (D[n] = j); }).catch(e => { delete loading[n]; throw e; }));
+  .then(j => { for (const [k, v] of Object.entries(PATCH[n] || {})) if (j[k]) j[k][1] = v; D[n] = j; if (n === 'th') addExtra(); return j; }).catch(e => { delete loading[n]; throw e; }));
 export const need = (...n) => Promise.all(n.map(load));
 export const data = D;
 const FILES = { th: ['th'], zh: ['zh', 'zhs'], ja: ['ja', 'jas'], en: ['en', 'enl'], ko: ['ko', 'kol', 'thko', 'erko'] };
 export const needFor = async (a, b) => { await need('phrases', 'th', ...FILES[a], ...(FILES[b] || []), ...(a !== 'th' && b !== 'th' ? ['er'] : [])); mergeKo(); };
 export const needAll = () => need('phrases', 'th', ...Object.values(FILES).flat()).then(mergeKo);
 let merged = false;
-function mergeKo() { if (merged || !D.thko || !D.th) return; merged = true; for (const [k, v] of Object.entries(D.thko)) { if (!has(D.th, k)) D.th[k] = [60000, {}]; D.th[k][1].ko = v; } }
+function mergeKo() { if (merged || !D.thko || !D.th) return; merged = true; for (const [k, v] of Object.entries(D.thko)) { if (!has(D.th, k)) D.th[k] = [60000, {}]; D.th[k][1].ko = v; } addExtra(); }
+function addExtra() { if (!D.th) return; for (const [k, v] of Object.entries(EXTRA)) { const o = (D.th[k] ||= [9000, {}])[1]; for (const [l, w] of Object.entries(v)) { const c = l === 'en' ? w.replace(/^(the|an?) /, '') : w; o[l] = [c, ...(o[l] || []).filter(x => x !== c)].slice(0, 6); } } }
+// แปลประโยคไทยรูปแบบที่ใช้บ่อย ไม่ต้องใช้เน็ต
+export const offline = (t, a, b) => a === 'th' ? pattern(t, b, (x, l) => { const w = has(D.th, x) && D.th[x][1][l]?.[0], k = w && findKey(w, l); return k && D[l][k][1][0]?.[0] === 'noun' ? w : undefined; }) : null; // เติมเฉพาะคำนาม
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
 export function detect(t, hint) {
@@ -220,7 +224,8 @@ function thaiRaw(text, l, p) {
 }
 const enThai = t => t.split(' ').map(w => { const x = w.toLowerCase().replace(/’/g, "'"), y = has(D.en, x) ? x : null; if (y && D.en[y][0]) return thaiIPA(D.en[y][0], x); const b = has(D.enl, x) && D.enl[x]; if (b && D.en[b]?.[0]) { const r = thaiIPA(D.en[b][0], b); return x === b + 's' || x === b + 'es' ? r + 'ส์' : x === b + 'ing' ? r + 'อิง' : /ed$/.test(x) ? (/[td]e?$/.test(b) ? r + 'เท็ด' : r + 'ด์') : ''; } return thaiIPA('', x); }).join(' ');
 export function spoken(text) { // คานะตามเสียงพูดจริง: は->วะ へ->เอะ を->โอะ
-  return segment(text, 'ja').map((s, i) => { const g = GRAM.has(s.t) && !/^(あり|お願い|じゃ)/.test(s.t); const r = s.t === 'は' ? 'わ' : s.t === 'へ' ? 'え' : s.t === 'を' ? 'お' : s.t === 'ではありません' ? 'でわありません' : /^(こんにちは|こんばんは)$/.test(s.t) ? s.t.slice(0, -1) + 'わ' : readLine2(s, text); return (i && !g && s.k ? ' ' : '') + r; }).join('');
+  const K = /[ァ-ヺー]/;
+  return segment(text, 'ja').map((s, i, arr) => { const g = GRAM.has(s.t) && !/^(あり|お願い|じゃ)/.test(s.t); const r = s.t === 'は' ? 'わ' : s.t === 'へ' ? 'え' : s.t === 'を' ? 'お' : s.t === 'ではありません' ? 'でわありません' : /^(こんにちは|こんばんは)$/.test(s.t) ? s.t.slice(0, -1) + 'わ' : readLine2(s, text); return (i && !g && s.k && !(K.test(s.t[0]) && K.test(arr[i - 1].t.at(-1))) ? ' ' : '') + r; }).join('');
 }
 // ---- ประโยคจำเป็น ----  [หมวด, ไทย, อังกฤษ, จีน, ญี่ปุ่น, คานะ, พินอิน]
 export const COL = { th: 1, en: 2, zh: 3, ja: 4, ko: 8 };
