@@ -118,3 +118,13 @@ mark{border:0;color:var(--g);font-weight:600}
 .sel{position:absolute;border:3px solid var(--y);background:#f2b90c33;border-radius:4px;pointer-events:none}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end}.two label{margin:0}
 .lines .tr{color:var(--ink);font-size:17.5px;margin-top:2px}
+
+/* พูด + ตัวใหญ่ */
+.hb{display:flex;gap:8px;align-items:center}#size{min-width:48px;font-size:17px;font-weight:600}
+.acts #mic,.acts #cam{display:flex;align-items:center;justify-content:center;gap:10px;min-height:62px;font-size:20px;font-weight:600}
+.acts #net{grid-column:1/-1}
+#mic.on{background:#b3261e;border-color:#b3261e;color:#fff}
+#hear{font-size:18px;color:var(--ink);background:var(--tint);border-radius:8px;padding:12px 14px;margin:10px 0 0}
+.bigtext main,.bigtext dialog:not(#inst):not(#big),.bigtext nav{zoom:1.22}
+@media(prefers-reduced-motion:no-preference){#mic.on svg{animation:pl 1.1s ease-in-out infinite}@keyframes pl{50%{transform:scale(1.22)}}}
+.bigtext #word,.bigtext #info{max-height:calc(90dvh / 1.22)}
