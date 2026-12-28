@@ -300,7 +300,7 @@ $('#file').onchange = async e => {
   let area = null, busy = false, again = false;
   const go = async () => {
     if (busy) { again = true; return; } busy = true;
-    setLang(s.value, to === s.value ? 'th' : to); bar.hidden = false; bar.value = 0; st.textContent = 'กำลังอ่านตัวหนังสือในรูป…';
+    setLang(s.value, to === s.value ? 'th' : to); bar.hidden = false; bar.value = 0; st.textContent = 'กำลังอ่านตัวหนังสือในรูป… ถ้ารูปมีเงาอาจใช้เวลาสักครู่';
     try { const t = await read(img, from, p => (bar.value = p), area); $('#in').value = t;
       st.textContent = t ? 'อ่านผิดตรงไหน แก้ในช่องข้อความด้านบนได้' : 'ไม่เจอตัวหนังสือที่อ่านชัด ลองกด "เลือกเฉพาะส่วน" แล้วลากกรอบ ถ่ายให้ใกล้และตรงขึ้น หรือเปลี่ยนภาษาในรูป'; run(); }
     catch (err) { console.error(err); st.textContent = 'เปิดตัวอ่านรูปไม่ได้ ต่อเน็ตแล้วโหลดคลังคำให้ครบก่อนนะ'; }
@@ -325,22 +325,39 @@ async function read(img, l, onp, area) {
   const at = p => new URL(p, location.href).href, langs = l === 'th' ? 'tha' : OCR[l] + '+tha';
   if (wl !== l) { await worker?.terminate(); wl = null;
     worker = await Tesseract.createWorker(langs, 1, { workerPath: at('vendor/worker.min.js'), corePath: at('vendor/tesseract-core-simd-lstm.wasm.js'), langPath: at('lang').replace(/\/$/, ''), workerBlobURL: false, cacheMethod: 'none', logger: m => m.status === 'recognizing text' && window.__p?.(m.progress) }); wl = l; }
-  window.__p = onp;
   const W = img.naturalWidth, H = img.naturalHeight, [ax, ay, aw, ah] = area || [0, 0, 1, 1], w = W * aw, h = H * ah, k = Math.min(Math.max(1, 1000 / Math.max(w, h)), 2200 / Math.max(w, h));
-  const c = el('canvas', { width: Math.round(w * k), height: Math.round(h * k) }); c.getContext('2d').drawImage(img, W * ax, H * ay, w, h, 0, 0, c.width, c.height);
-  // โหมด 3 หาข้อความในรูปถ่ายเอง ถ้าไม่เจอ (ป้ายสั้นๆ) ลองโหมด 6 ที่ถือว่าทั้งรูปคือข้อความ
-  for (const psm of area ? ['6', '3'] : ['3', '6']) {
+  const draw = () => { const c = el('canvas', { width: Math.round(w * k), height: Math.round(h * k) }); c.getContext('2d', { willReadFrequently: true }).drawImage(img, W * ax, H * ay, w, h, 0, 0, c.width, c.height); return c; };
+  // อ่าน 2 แบบ: ลบเงาก่อน (รูปหนังสือ/เมนู) กับภาพเดิม (ป้ายตัวใหญ่ ตัวขาวพื้นเข้ม) แล้วเอาบรรทัดที่อ่านชัดกว่า
+  const same = c => c, passes = [[same, '3'], [same, '6'], [noShadow, area ? '6' : '11']]; let found = [], step = 0;
+  window.__p = p => onp(Math.min(1, ([0, .45, .5][step] + p * (step === 1 ? .05 : .45))));
+  for (const [prep, psm] of passes) {
+    if (step === 1 && found.length) { step++; continue; } // โหมด 6 ใช้เฉพาะตอนโหมด 3 หาไม่เจอ (ป้ายสั้นๆ)
     await worker.setParameters({ tessedit_pageseg_mode: psm, preserve_interword_spaces: '0' });
-    const { data } = await worker.recognize(c, {}, { blocks: true, text: false }), t = clean(data, l);
-    if (t) return t;
+    const { data } = await worker.recognize(prep(draw()), {}, { blocks: true, text: false });
+    for (const n of clean(data, l)) {
+      const hit = found.filter(o => { const y = Math.min(o.b.y1, n.b.y1) - Math.max(o.b.y0, n.b.y0), x = Math.min(o.b.x1, n.b.x1) - Math.max(o.b.x0, n.b.x0); return x > 0 && y > .5 * Math.min(o.b.y1 - o.b.y0, n.b.y1 - n.b.y0); });
+      if (hit.reduce((q, o) => q + o.score, 0) * 1.08 < n.score) found = [...found.filter(o => !hit.includes(o)), n];
+    }
+    step++;
   }
-  return '';
+  return found.sort((a, b) => a.b.y0 - b.b.y0).map(o => o.t).join('\n');
+}
+// หารความสว่างแต่ละจุดด้วยค่าเฉลี่ยรอบๆ: เงาหายไป เหลือแต่ตัวหนังสือ
+function noShadow(c) {
+  const g = c.getContext('2d'), d = g.getImageData(0, 0, c.width, c.height), p = d.data, W = c.width, H = c.height, y = new Uint8Array(W * H), S = new Uint32Array((W + 1) * (H + 1)), R = Math.max(12, Math.round(Math.max(W, H) / 90));
+  for (let i = 0; i < W * H; i++) y[i] = (p[i * 4] * 77 + p[i * 4 + 1] * 150 + p[i * 4 + 2] * 29) >> 8;
+  for (let r = 0; r < H; r++) { let q = 0; for (let x = 0; x < W; x++) { q += y[r * W + x]; S[(r + 1) * (W + 1) + x + 1] = S[r * (W + 1) + x + 1] + q; } }
+  for (let r = 0; r < H; r++) { const t = Math.max(0, r - R) * (W + 1), u = Math.min(H, r + R + 1) * (W + 1), n = (u - t) / (W + 1);
+    for (let x = 0; x < W; x++) { const a = Math.max(0, x - R), b = Math.min(W, x + R + 1), m = (S[u + b] - S[t + b] - S[u + a] + S[t + a]) / ((b - a) * n), i = (r * W + x) * 4;
+      p[i] = p[i + 1] = p[i + 2] = Math.max(0, Math.min(255, (y[r * W + x] / Math.max(m, 1) - .6) * 797)); } }
+  g.putImageData(d, 0, 0); return c;
 }
 function clean(data, l) {
   const out = [], cjk = l === 'zh' || l === 'ja', mine = SCRIPT[l];
   for (const b of data.blocks || []) for (const p of b.paragraphs) for (const ln of p.lines) {
     // เก็บเฉพาะคำที่เป็นภาษานั้นและอ่านได้มั่นใจพอ
-    const ws = ln.words.filter(x => { const t = x.text; if (l !== 'th' && SCRIPT.th.test(t)) return false; if (/^[\d.,:%/-]+$/.test(t)) return x.confidence > 80; if (!mine.test(t)) return false; return x.confidence > (l === 'en' ? 70 : 35); });
+    const ws = ln.words.filter(x => { const t = x.text; if (l !== 'th' && SCRIPT.th.test(t)) return false; if (/^[\d.,:%/-]+$/.test(t)) return x.confidence > 80; if (!mine.test(t)) return false; if (l !== 'en') return x.confidence > 35;
+      const w = t.replace(/^[^A-Za-z]+|[^A-Za-z]+$/g, ''); return x.confidence > (N.findKey(w, 'en') || w.includes("'") ? 60 : 88) && w.length > 0; });
     const core = ws.filter(x => mine.test(x.text)); if (!core.length) continue;
     const conf = core.reduce((q, x) => q + x.confidence, 0) / core.length, all = core.map(x => x.text).join('');
     if (conf < (l === 'en' ? 78 : 55)) continue;
@@ -348,9 +365,9 @@ function clean(data, l) {
     if (l !== 'en' && all.length < 2 && conf < 80) continue;
     // เกาหลี: ตัวอ่านแยกเป็นพยางค์ เว้นวรรคเฉพาะที่ห่างกันจริง
     const gap = (a, b) => l !== 'ko' || !a.bbox || b.bbox.x0 - a.bbox.x1 > (ln.bbox.y1 - ln.bbox.y0) * .18 ? ' ' : '';
-    const t = ws.reduce((q, x, i) => q + (i && !cjk && l !== 'th' ? gap(ws[i - 1], x) : '') + x.text, '').replace(/\s*[(\[{]\s*$/, '').replace(/([.!?])\s+[.,]$/, '$1').trim(); if (t) out.push(t);
+    const t = ws.reduce((q, x, i) => q + (i && !cjk && l !== 'th' ? gap(ws[i - 1], x) : '') + x.text, '').replace(/\s*[(\[{]\s*$/, '').replace(/([.!?])\s+[.,]$/, '$1').trim(); if (t) out.push({ t: l === 'en' ? t.replace(/\bI's\b/g, "It's").replace(/\bHOW\b(?= [a-z])/, 'How') : t, b: ln.bbox, score: core.reduce((q, x) => q + x.confidence * x.text.length, 0) });
   }
-  return out.join('\n');
+  return out;
 }
 
 // ---- ประโยคจำเป็น / ที่บันทึก ----
