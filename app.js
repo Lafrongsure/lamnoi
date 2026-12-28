@@ -205,6 +205,9 @@ async function lines(text, my) {
 $('#net').hidden = store.get('auto', true); // แปลเองอยู่แล้ว ไม่ต้องมีปุ่ม
 let auto = store.get('auto', true), tmNet; const mt = store.get('mt', {}), mtKey = (t, a, b) => `${a}>${b}:${t}`;
 const MT = { th: 'th', zh: 'zh-CN', ja: 'ja', en: 'en', ko: 'ko' };
+// คำแปลไทยจากเน็ตบางทีมีตัวโรมันพ่วงท้าย และลงท้าย ครับ/ค่ะ ปนกัน: ตัดออกให้เหมือนกันหมด
+const neat = (t, b) => { t = t.trim(); if (b !== 'th') return t; const c = t.replace(/\s+[A-Za-z][\p{Script=Latin}\p{M}'’ .-]*[\u0100-\u024F\u1E00-\u1EFF\u0300-\u036F][\p{Script=Latin}\p{M}'’ .-]*$/u, '').replace(/\s*(?:นะ)?(?:ครับ|คะ|ค่ะ)(?=[.!?]*$)/, '').trim(); return c || t; };
+for (const k of Object.keys(mt)) if (k.includes('>th:')) mt[k] = neat(mt[k], 'th');
 async function online(text, a, b) { // MyMemory: ฟรี ไม่ต้องใช้คีย์ จำกัด ~500 ไบต์ต่อครั้ง
   const parts = [], enc = new TextEncoder(); let cur = '';
   for (const s of text.split(/(?<=[。！？!?\n])|(?<=\.\s)|(?<=\s)/)) { if (cur && enc.encode(cur + s).length > 450) { parts.push(cur); cur = ''; } cur += s; }
@@ -214,7 +217,7 @@ async function online(text, a, b) { // MyMemory: ฟรี ไม่ต้อง
     if (+j.responseStatus !== 200) throw new Error(/LIMIT|QUOTA|WARNING/i.test(j.responseDetails + j.responseData?.translatedText) ? 'quota' : 'api');
     r.push(j.responseData.translatedText);
   }
-  return r.join(b === 'zh' || b === 'ja' ? '' : ' ');
+  return neat(r.join(b === 'zh' || b === 'ja' ? '' : ' '), b);
 }
 // แสดงผลแปลทั้งประโยค หรือบอกว่าแปลไม่ได้เพราะอะไร พร้อมทางออก
 async function full(text, t, a, z, why) {
@@ -340,7 +343,24 @@ async function read(img, l, onp, area) {
     }
     step++;
   }
-  return found.sort((a, b) => a.b.y0 - b.b.y0).map(o => o.t).join('\n');
+  found.sort((a, b) => a.b.y0 - b.b.y0); if (l === 'en') found = tidyEn(found);
+  return found.map(o => o.t).join('\n');
+}
+// เก็บกวาดผลอ่านภาษาอังกฤษ: ตัดเศษตัวอักษรหัวท้าย และเศษคำเดี่ยวจากพื้นหลัง
+const TINY = new Set('a i to of in on at is it we he me my no so up us or if by do go an as am be hi ok tv uk vs'.split(' '));
+const rankEn = w => { const k = N.findKey(w, 'en'); return k && N.data.en[k] ? N.data.en[k][2] : 1e6; };
+function tidyEn(ls) {
+  for (const o of ls) {
+    let t = o.t.replace(/^[^A-Za-z0-9$£€"']+/, '');
+    t = t.split(' ').filter(w => { const x = w.replace(/[^A-Za-z]/g, ''); return !x || x.length > 2 || TINY.has(x.toLowerCase()); }).join(' ');
+    // หลังจบประโยค ถ้าไม่ได้ขึ้นต้นประโยคใหม่จริงๆ ให้ตัดทิ้ง เช่น "you. (lug"  "today? 815"
+    t = t.replace(/([.!?])\s+(?![A-Z][A-Za-z']*(?:\s|[,.!?]))[^.!?]*$/, '$1');
+    o.t = t.replace(/\s*[(\[{][^)\]}]*$/, '').trim();
+  }
+  ls = ls.filter(o => /[A-Za-z]{2}/.test(o.t));
+  const real = ls.filter(o => o.t.split(' ').length > 1).length;
+  // มีประโยคเต็มอยู่แล้ว: คำเดี่ยวต้องเป็นคำที่ใช้กันจริง
+  return real < 2 ? ls : ls.filter(o => o.t.includes(' ') || rankEn(o.t.replace(/[^A-Za-z']/g, '')) < 9000);
 }
 // หารความสว่างแต่ละจุดด้วยค่าเฉลี่ยรอบๆ: เงาหายไป เหลือแต่ตัวหนังสือ
 function noShadow(c) {
