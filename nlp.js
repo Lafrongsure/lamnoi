@@ -1,4 +1,5 @@
-import { pattern, EXTRA } from './pattern.js';
+import { pattern, EXTRA, POST, PRE } from './pattern.js';
+import { sound, nearest, dist, fixEdges, EDGE } from './typo.js';
 import { thaiPinyin, thaiKana, thaiHangul, thaiIPA } from './thairead.js';
 // ตัวตัดคำ + เปิดพจนานุกรม ทำงานในเครื่องทั้งหมด ไม่ต้องใช้เน็ต
 const D = {};                       // ข้อมูลที่โหลดแล้ว
@@ -263,4 +264,46 @@ export function examples(k, l, forms = [k]) {
   const big = (l === 'zh' || l === 'en') && D.ex ? D.ex.filter(x => hit(l === 'zh' ? x[0] : x[1]) && !SKIP.test(x[1])) : [];
   if (l === 'en') big.sort((a, b) => a[1].length - b[1].length);
   return { own, big };
+}
+
+// ---- แก้คำพิมพ์ผิด ---- คืนข้อความที่แก้แล้ว (หรือข้อความเดิมถ้าไม่มั่นใจ)
+let foods, common, enWords, phr;
+const known = x => !!EXTRA[x] || (x.startsWith('ร้าน') && !!EXTRA[x.slice(4)]);
+export function correct(text, l) {
+  if (l === 'en') return correctEn(text);
+  if (l !== 'th') return text;
+  foods ||= Object.keys(EXTRA).map(k => [k, sound(k)]);
+  let t = text.trim().replace(/\s+/g, ' '), c; do { c = t; t = t.replace(POST, ''); } while (c !== t && t); if (!t) return text;
+  const orig = t;
+  // ทั้งประโยคใกล้กับประโยคจำเป็น (ประโยคแพ้/ปฏิเสธ ต้องเสียงตรงกันเท่านั้น ห้ามเดา)
+  phr ||= D.phrases.map(p => [p[1], sound(norm(p[1]))]);
+  const no = /แพ|ไม่|ห้าม|อย่า/.test(t), hit = nearest(norm(text), phr, no) || nearest(norm(t), phr, no); if (hit) return hit;
+  t = fixEdges(t.replace(/ /g, ''));
+  const pre = t.match(PRE)?.[0] || '', body = t.slice(pre.length);
+  const strict = /^(แพ้|ไม่)/.test(body);
+  const obj = x => known(x) || (x.startsWith('ร้าน') && x.length > 6 ? (y => y && 'ร้าน' + y)(nearest(x.slice(4), foods, strict)) : nearest(x, foods, strict));
+  for (const h of EDGE.HEAD) if (body.startsWith(h) && body.length > h.length + 2) { const x = body.slice(h.length), tail = EDGE.TAIL.find(e => x.endsWith(e) && x.length > e.length + 2) || '', y = obj(tail ? x.slice(0, -tail.length) : x); if (typeof y === 'string') return pre + h + y + tail; }
+  for (const e of EDGE.TAIL) if (body.endsWith(e) && body.length > e.length + 2) { const y = obj(body.slice(0, -e.length)); if (typeof y === 'string') return pre + y + e; }
+  if (/^แพ้/.test(body)) return text; // แพ้อะไรไม่แน่ใจ: ไม่เดาเด็ดขาด
+  // คำทั่วไป: รวมช่วงที่ไม่รู้จักกับคำข้างๆ แล้วหาคำที่เสียงตรงกัน
+  if (!common) { common = new Map(); for (const [k, v] of Object.entries(D.th)) { if (k.length < 3 || v[0] > 40000 && !EXTRA[k]) continue; const q = sound(k), o = common.get(q); if (!o || D.th[o][0] > v[0]) common.set(q, k); } }
+  let seg = segment(t, 'th');
+  for (let round = 0; round < 3; round++) {
+    const bad = seg.findIndex(s => !s.k && /[ก-๙]/.test(s.t)); if (bad < 0) break; let done = false;
+    const spans = []; for (let n = 1; n <= 5; n++) for (let i = Math.max(0, bad - n + 1); i <= bad && i + n <= seg.length; i++) { const w = seg.slice(i, i + n).map(s => s.t).join(''); if (w.length >= 3 && w.length <= 26) spans.push([i, n, w]); }
+    // เสียงตรงกันก่อน (ช่วงยาวก่อน) แล้วค่อยเดาแบบผิดตัวอักษร (ช่วงสั้นก่อน จะได้ไม่กินคำข้างๆ)
+    const use = (list, f) => { for (const [i, n, w] of list) { const y = f(w); if (y && y !== w) { seg.splice(i, n, { t: y, k: y }); return (done = true); } } return false; };
+    use([...spans].reverse(), w => common.get(sound(w))) || strict || use(spans, w => w.length >= 6 ? nearest(w, foods) : null);
+    if (!done) break;
+  }
+  t = seg.map(s => s.t).join('');
+  return t === orig.replace(/ /g, '') ? text : t;
+}
+function correctEn(text) {
+  enWords ||= Object.entries(D.en).filter(([k, v]) => v[2] < 12000 && /^[a-z]{3,}$/.test(k)).map(([k, v]) => [k, v[2]]);
+  return text.replace(/[A-Za-z']+/g, w => {
+    const x = w.toLowerCase(); if (x.length < 4 || x.includes("'") || findKey(w, 'en') || /^[A-Z]/.test(w) && !text.startsWith(w)) return w;
+    let best = null, bs = 1e9; for (const [k, rk] of enWords) { if (Math.abs(k.length - x.length) > 1) continue; const d = dist(x, k, 1); if (d > 1) continue; const q = rk + (k[0] === x[0] ? 0 : 6000) - (k.startsWith(x) ? 5000 : 0); if (q < bs) { bs = q; best = k; } }
+    return best ? (/^[A-Z]/.test(w) ? best[0].toUpperCase() + best.slice(1) : best) : w;
+  });
 }

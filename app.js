@@ -156,16 +156,23 @@ const wordRow = (w, l, back) => el('button', { className: 'row', onclick: () => 
 
 // ---- แปล ----
 function setLang(a, b) { from = a; to = b === a ? (a === 'th' ? 'en' : 'th') : b; $('#from').value = from; $('#to').value = to; store.set('from', from); store.set('to', to); }
+let asTyped = ''; // ข้อความที่ผู้ใช้บอกว่าไม่ต้องแก้คำผิด
 async function run() {
-  const text = $('#in').value.trim(), out = $('#out'), my = ++seq; clearTimeout(tmNet);
+  let text = $('#in').value.trim(); const out = $('#out'), my = ++seq; clearTimeout(tmNet);
   $('#clr').hidden = !$('#in').value; if (!text) return out.replaceChildren();
   const d = N.detect(text, from); if (d !== from) setLang(d, from === 'th' ? 'th' : to === d ? from : to);
   if (!N.data[from] || !N.data[to]) out.replaceChildren(el('p', { className: 'note', textContent: 'กำลังเปิดพจนานุกรม…' }));
   try { await N.needFor(from, to); } catch { return out.replaceChildren(el('p', { className: 'note', textContent: 'โหลดพจนานุกรมไม่ได้ ต่อเน็ตแล้วกด "เก็บไว้ใช้ออฟไลน์" ก่อนนะ' })); }
   if (my !== seq) return;
   if (/\n/.test(text)) return lines(text, my);
+  // ไม่รู้จักทั้งประโยค: ลองแก้คำพิมพ์ผิด แล้วบอกให้รู้ว่าเข้าใจว่าอะไร
+  let guess = null; const typed = text;
+  if (text !== asTyped && !N.findKey(text, from) && N.matchPhrases(text, from)[0]?.[0] !== 1 && !N.offline(text, from, to)) {
+    const c = N.correct(text, from);
+    if (c !== text) { guess = el('p', { className: 'guess' }, 'เข้าใจว่า ', el('b', { lang: from, textContent: c }), el('button', { className: 'lnk', textContent: 'ไม่ใช่ แปลตามที่พิมพ์', onclick: () => { asTyped = typed; run(); } })); text = c; }
+  }
   const kids = [], ph = N.matchPhrases(text, from), key = N.findKey(text, from);
-  if (key && from !== 'th' && to === 'th') { speakBack(N.gloss(key, from, 'th')[0], 'th'); return out.replaceChildren(entry(key, from, text, null)); } // ค้นคำเดียว: เปิดหน้าคำศัพท์เต็มเลย
+  if (key && from !== 'th' && to === 'th') { speakBack(N.gloss(key, from, 'th')[0], 'th'); return out.replaceChildren(...[guess, entry(key, from, text, null)].filter(Boolean)); } // ค้นคำเดียว: เปิดหน้าคำศัพท์เต็มเลย
   if (ph[0]?.[0] === 1) { const p = ph.shift()[1]; kids.push(resultCard(p[N.COL[to]], to, N.phraseReading(p, to), LANG[to], text, p)); }
   else if (key) {
     const g = N.gloss(key, from, to, text);
@@ -182,7 +189,7 @@ async function run() {
   if (!key || ph.length && !kids.length) kids.push(wordsBlock(text, from, to));
   if (ph.length) kids.push(el('h2', { textContent: 'ประโยคใกล้เคียงที่เตรียมไว้' }), el('div', {}, ph.map(x => phraseRow(x[1], to, from))));
   if (sure) { const p0 = kids[0]?.querySelector?.('.res'); speakBack(p0?.textContent, to); }
-  out.replaceChildren(el('div', { id: 'full' }), ...kids);
+  out.replaceChildren(...[guess].filter(Boolean), el('div', { id: 'full' }), ...kids); out.dataset.t = text;
   // ยังไม่มีคำแปลทั้งประโยค: ใช้เน็ตแปลให้เองหลังหยุดพิมพ์
   if (!sure && auto) { const t = mt[mtKey(text, from, to)]; if (t) full(text, t, from, to); else if (navigator.onLine) { $('#full').replaceChildren(el('p', { className: 'note', textContent: 'กำลังแปลทั้งประโยค…' })); clearTimeout(tmNet); tmNet = setTimeout(() => my === seq && goNet(text), 900); } else full(text, null, from, to, 'offline'); }
 }
@@ -225,7 +232,7 @@ async function full(text, t, a, z, why) {
   const g = `https://translate.google.com/?sl=${MT[a]}&tl=${MT[z]}&op=translate&text=${encodeURIComponent(text)}`;
   const box = t ? resultCard(t, z, N.data[z] ? N.readLine(t, z) : '', `${LANG[z]} · แปลผ่านเน็ต`, text)
     : el('div', {}, el('p', { className: 'note', textContent: why === 'offline' ? 'ประโยคนี้ต้องใช้เน็ตแปล ตอนนี้ดูความหมายทีละคำก่อน หรือคัดลอกไปวางในแอป "แปลภาษา" ของ iPhone' : why === 'quota' ? 'โควตาแปลฟรีของวันนี้เต็มแล้ว ดูทีละคำด้านล่าง หรือ' : 'ตัวแปลออนไลน์ไม่ตอบ ดูทีละคำด้านล่าง หรือ' }), why !== 'offline' && el('a', { className: 'btn link', href: g, target: '_blank', rel: 'noopener', textContent: 'เปิดประโยคนี้ใน Google Translate' }), why !== 'quota' && el('button', { className: 'btn', style: 'margin-left:8px', textContent: 'ลองแปลอีกครั้ง', onclick: () => goNet(text) }));
-  if ($('#full') && $('#in').value.trim() === text) { $('#full').replaceChildren(box); if (t) speakBack(t, z); else voice = false; }
+  if ($('#full') && $('#out').dataset.t === text) { $('#full').replaceChildren(box); if (t) speakBack(t, z); else voice = false; }
 }
 async function goNet(text) {
   const [a, z] = [from, to], b = $('#net'); b.disabled = true; b.textContent = 'กำลังแปล…';
@@ -443,12 +450,20 @@ function about(msg) {
     el('p', { className: 'note', textContent: 'คำศัพท์: Langle, Wiktionary, CC-CEDICT, JMdict/EDRDG, WordNet (CC BY-SA 4.0) · ส่วนประกอบตัวอักษร: Make Me a Hanzi (LGPL) ความหมายไทยบางส่วนเขียนด้วย AI อาจมีผิด · ประโยคตัวอย่าง: Tatoeba (CC BY 2.0 FR) · อ่านรูป: Tesseract' }));
 }
 setLang(from, to); renderSaved();
+try { const d = sessionStorage.getItem('ln-draft'); if (d) { sessionStorage.removeItem('ln-draft'); $('#in').value = d; run(); } } catch {}
 if ('serviceWorker' in navigator) {
   // มีเวอร์ชันใหม่: โหลดหน้าใหม่ให้เอง แต่รอถ้ากำลังใช้อยู่
   let fresh = false; const had = !!navigator.serviceWorker.controller;
-  const swap = () => { if (fresh && !$('#in').value && !off.disabled && !document.querySelector('dialog[open]')) location.reload(); };
+  // เก็บข้อความที่พิมพ์ค้างไว้ โหลดเวอร์ชันใหม่ แล้วใส่คืนให้ (รอถ้ากำลังพิมพ์ พูด อ่านรูป หรือเปิดหน้าต่างอยู่)
+  let typed = 0; $('#in').addEventListener('input', () => (typed = Date.now()));
+  const swap = () => {
+    if (!fresh) return;
+    if (rec || off.disabled || Date.now() - typed < 4000 || $('#ocr').childElementCount || document.querySelector('dialog[open]')) return void setTimeout(swap, 3000);
+    fresh = false; try { sessionStorage.setItem('ln-draft', $('#in').value); } catch {} location.reload();
+  };
+  setInterval(() => navigator.serviceWorker.getRegistration().then(g => g?.update()).catch(() => {}), 10 * 6e4);
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { fresh = true; swap(); } });
-  document.addEventListener('visibilitychange', () => { swap(); if (!document.hidden) navigator.serviceWorker.getRegistration().then(g => g?.update()).catch(() => {}); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) navigator.serviceWorker.getRegistration().then(g => g?.update()).catch(() => {}); });
   navigator.serviceWorker.register('sw.js').then(status).then(ok => { if (place === 'app' && !ok) openInstall($('#inst'), download); }).catch(() => {});
 } else if (!mobileWeb) off.hidden = true;
 if (mobileWeb) { // เปิดบนมือถือครั้งแรก: ชวนติดตั้งก่อน (กดข้ามแล้วไม่ถามซ้ำ 3 วัน)

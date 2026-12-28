@@ -56,6 +56,65 @@ export const EXTRA = Object.fromEntries(`ข้าวมันไก่|chicken 
 เสี่ยวหลงเปา|soup dumplings|小笼包|小籠包|샤오롱바오
 ไก่ทอด|fried chicken|炸鸡|フライドチキン|치킨
 ต๊อกบกกี|tteokbokki|辣炒年糕|トッポッキ|떡볶이
+ทาโกยากิ|takoyaki|章鱼烧|たこ焼き|타코야키
+ทาโกะยากิ|takoyaki|章鱼烧|たこ焼き|타코야키
+โอโคโนมิยากิ|okonomiyaki|大阪烧|お好み焼き|오코노미야키
+ยากิโซบะ|yakisoba|日式炒面|焼きそば|야키소바
+ยากินิกุ|yakiniku|日式烤肉|焼肉|야키니쿠
+ยากิโทริ|yakitori|烤鸡串|焼き鳥|야키토리
+อุด้ง|udon|乌冬面|うどん|우동
+โซบะ|soba|荞麦面|そば|소바
+ทงคัตสึ|tonkatsu|炸猪排|とんかつ|돈카츠
+ทงคัตสึราเม็ง|tonkotsu ramen|豚骨拉面|豚骨ラーメン|돈코츠 라멘
+เทมปุระ|tempura|天妇罗|天ぷら|튀김
+เกี๊ยวซ่า|gyoza|煎饺|餃子|교자
+คาราอาเกะ|karaage|日式炸鸡|唐揚げ|가라아게
+แกงกะหรี่|curry rice|咖喱饭|カレーライス|카레
+ข้าวหน้าเนื้อ|gyudon|牛肉盖饭|牛丼|규동
+ข้าวหน้าปลาไหล|unagi don|鳗鱼饭|うな丼|장어덮밥
+ปลาไหล|eel|鳗鱼|うなぎ|장어
+แซลมอน|salmon|三文鱼|サーモン|연어
+โอมากาเสะ|omakase|主厨发办|おまかせ|오마카세
+โอนิกิริ|onigiri|饭团|おにぎり|주먹밥
+ข้าวปั้น|onigiri|饭团|おにぎり|주먹밥
+โมจิ|mochi|麻糬|もち|모찌
+ไดฟุกุ|daifuku|大福|大福|다이후쿠
+ดังโงะ|dango|团子|団子|당고
+ไทยากิ|taiyaki|鲷鱼烧|たい焼き|붕어빵
+โดรายากิ|dorayaki|铜锣烧|どら焼き|도라야키
+มัทฉะ|matcha|抹茶|抹茶|말차
+ชาเขียว|green tea|绿茶|緑茶|녹차
+ชาบูชาบู|shabu-shabu|涮锅|しゃぶしゃぶ|샤부샤부
+สาเก|sake|日本酒|日本酒|사케
+สาหร่าย|seaweed|海苔|海苔|김
+บิบิมบับ|bibimbap|石锅拌饭|ビビンバ|비빔밥
+บิงซู|bingsu|韩式刨冰|ピンス|빙수
+จาจังมยอน|jajangmyeon|炸酱面|ジャージャー麺|짜장면
+รามยอน|ramyeon|韩国拉面|韓国ラーメン|라면
+มาม่า|instant noodles|方便面|カップラーメン|컵라면
+ไก่เกาหลี|Korean fried chicken|韩式炸鸡|韓国チキン|치킨
+หมูสามชั้น|pork belly|五花肉|豚バラ|삼겹살
+ซัมกยอบซัล|samgyeopsal|烤五花肉|サムギョプサル|삼겹살
+โซจู|soju|烧酒|焼酎|소주
+บะหมี่|egg noodles|面条|麺|면
+บะหมี่เกี๊ยว|wonton noodles|馄饨面|ワンタン麺|완탕면
+ติ่มซำ|dim sum|点心|点心|딤섬
+ซาลาเปา|steamed buns|包子|肉まん|찐빵
+โจ๊ก|congee|粥|お粥|죽
+ข้าวต้ม|rice soup|粥|お粥|죽
+ไก่ย่าง|grilled chicken|烤鸡|焼き鳥|닭구이
+หมูปิ้ง|grilled pork skewers|烤猪肉串|豚の串焼き|돼지고기 꼬치
+พิซซ่า|pizza|披萨|ピザ|피자
+แฮมเบอร์เกอร์|a hamburger|汉堡|ハンバーガー|햄버거
+สเต๊ก|steak|牛排|ステーキ|스테이크
+สปาเกตตี|spaghetti|意大利面|スパゲッティ|스파게티
+ขนมปัง|bread|面包|パン|빵
+ช็อกโกแลต|chocolate|巧克力|チョコレート|초콜릿
+น้ำส้ม|orange juice|橙汁|オレンジジュース|오렌지 주스
+โค้ก|Coke|可乐|コーラ|콜라
+สตรอว์เบอร์รี|strawberries|草莓|いちご|딸기
+มะม่วง|mango|芒果|マンゴー|망고
+ทุเรียน|durian|榴莲|ドリアン|두리안
 กิมจิ|kimchi|泡菜|キムチ|김치
 คิมบับ|gimbap|紫菜包饭|キンパ|김밥
 เค้ก|cake|蛋糕|ケーキ|케이크
@@ -73,6 +132,8 @@ export const EXTRA = Object.fromEntries(`ข้าวมันไก่|chicken 
 ทะเล|the sea|海边|海|바다
 ภูเขา|the mountains|山|山|산
 ถั่วลิสง|peanuts|花生|ピーナッツ|땅콩
+ปลาร้า|fermented fish|腌鱼酱|発酵魚|젓갈
+ส้มตำปูปลาร้า|papaya salad with crab and fermented fish|螃蟹腌鱼青木瓜沙拉|カニと発酵魚のソムタム|게와 젓갈을 넣은 쏨땀
 กุ้ง|shrimp|虾|エビ|새우
 ปู|crab|螃蟹|カニ|게
 หอย|shellfish|贝类|貝|조개
@@ -141,7 +202,10 @@ export const EXTRA = Object.fromEntries(`ข้าวมันไก่|chicken 
 นักศึกษา|a university student|大学生|大学生|대학생
 นักเรียน|a student|学生|学生|학생`.split('\n').map(l => { const [t, en, zh, ja, ko] = l.split('|'); return [t, { en, zh, ja, ko }]; }));
 
-const PRE = /^(?:ฉัน|ผม|หนู|ดิฉัน|เรา|เค้า|กู)(?=[ก-๙])/, POST = /(?:นะ)?(?:ครับผม|ครับ|คับ|ค่ะ|คะ|จ้า|จ้ะ|จ๊ะ|หน่อย|ที|นะ|มาก|มากๆ|จัง|เลย|ด้วย|\?|\.|!)+$/;
+// "ร้านราเม็ง" = ร้าน + ของที่รู้จัก
+const shop = (x, to) => { const f = x.startsWith('ร้าน') && EXTRA[x.slice(4)]; return f && { en: `a ${f.en.replace(/^(the|an?) /, '')} place`, zh: f.zh + '店', ja: f.ja + '屋', ko: f.ko + ' 가게' }[to]; };
+export const PRE = /^(?:ฉัน|ผม|หนู|ดิฉัน|เรา|เค้า|กู)(?=[ก-๙])/;
+export const POST = /(?:นะ)?(?:ครับผม|ครับ|คับ|ค่ะ|คะ|จ้า|จ้ะ|จ๊ะ|หน่อย|ที|นะ|อ่ะ|อะ|อ่า|น่ะ|ง่ะ|ล่ะ|สิ|ซิ|เถอะ|เนอะ|มาก|มากๆ|จัง|เลย|ด้วย|\?|\.|!)+$/;
 const batchim = s => { const c = s.trim().at(-1).charCodeAt(0) - 0xAC00; return c >= 0 && c < 11172 ? c % 28 > 0 : false; };
 const PERSON = /^(คนไทย|นักศึกษา|นักเรียน)$/;
 // 'strict' = ใช้เฉพาะคำใน EXTRA ที่คัดไว้ (เรื่องแพ้อาหาร/ขอของ ห้ามเดาคำจากพจนานุกรม)
@@ -154,7 +218,7 @@ export function pattern(text, to, find) {
     const re = /\(\.\+\??\)/.test(row[0]) ? new RegExp('^' + row[0]) : new RegExp('^' + row[0] + '(.+)$'), m = s.match(re); if (!m) continue;
     const x = m[m.length - 1]; if (!x) continue;
     if (row[5] === 'person' && !PERSON.test(x)) continue;
-    let w = EXTRA[x]?.[to] || (row[5] !== 'strict' && find(x, to)); if (!w) continue;
+    let w = EXTRA[x]?.[to] || shop(x, to) || (row[5] !== 'strict' && find(x, to)); if (!w) continue;
     if (to === 'en' && !EXTRA[x] && /go to X|Where is|get to X|me to X/.test(row[1]) && !/^[A-Z]/.test(w)) w = 'the ' + w;
     let r = row[COL[to]].replace('X', () => w);
     if (to === 'ko') { const b = batchim(w); r = r.replace(/\[(.)(.)\]/g, (_, a, z) => b ? a : z).replace(w + '예요', w + (b ? '이에요' : '예요')); }

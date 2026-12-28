@@ -138,3 +138,4 @@ mark{border:0;color:var(--g);font-weight:600}
 .arrow{position:fixed;bottom:4px;transform:translateX(-50%);color:var(--y);pointer-events:none;filter:drop-shadow(0 1px 0 #0004)}
 .inst:has(.arrow){padding-bottom:62px}
 @media(prefers-reduced-motion:no-preference){.arrow svg{animation:pt .9s ease-in-out infinite alternate}@keyframes pt{to{transform:translateY(-10px)}}}
+.guess{margin:12px 0 0;padding:10px 14px;background:var(--tint);border-radius:8px;font-size:17px}.guess .lnk{display:block;min-height:36px}
