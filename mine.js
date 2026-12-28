@@ -46,7 +46,7 @@ ill|Medical conditions|健康状况|持病・体の状態|건강 상태
 blood|Blood type|血型|血液型|혈액형
 tel|Emergency contact|紧急联系人|緊急連絡先|비상 연락처`).map(r => [r.th, r]));
 // เบอร์รถพยาบาล (เช็กเมื่อ 28 ธ.ค. 2026)
-const TEL = { ja: [['ญี่ปุ่น', '119']], zh: [['จีน', '120'], ['ไต้หวัน', '119'], ['ฮ่องกง', '999'], ['มาเก๊า', '999']], ko: [['เกาหลีใต้', '119']], en: [['ไทย', '1669'], ['ยุโรป (EU)', '112'], ['อังกฤษ', '999'], ['สหรัฐ แคนาดา', '911']] };
+const TEL = { ja: [['ญี่ปุ่น', '119']], zh: [['จีน', '120'], ['ไต้หวัน', '119'], ['ฮ่องกง', '999'], ['มาเก๊า', '999']], ko: [['เกาหลีใต้', '119']], en: [['สิงคโปร์', '995'], ['มาเลเซีย', '999'], ['ยุโรป (EU)', '112'], ['อังกฤษ', '999'], ['สหรัฐ แคนาดา', '911']] };
 
 export function cards(x) { // คืนกล่องสรุปสำหรับหน้า "ของฉัน"
   const { el, store, show, dlg, say, thai } = x; let me = store.get('me', {});
@@ -79,7 +79,7 @@ export function cards(x) { // คืนกล่องสรุปสำหร�
     const body = kind === 'food' ? [me.alg?.length && [line('alg', 1), list('alg', ALG), me.bad && el('div', { className: 'c-w' }, line('bad')), line('ask')], me.not?.length && [line('not', 1), list('not', NOT)]]
       : kind === 'taxi' ? [line('go', 1), el('p', { className: 'c-a', textContent: me.hotel })]
       : [kind === 'sos' && line('amb', 1), (kind === 'med' || any()) && line('med', 1), row('name', me.name), row('drug', me.drug), row('ill', ILL.filter(r => me.ill?.includes(r.th)).map(r => r[l]).join(comma)), me.alg?.length && [line('alg'), list('alg', ALG)], row('blood', me.blood), row('tel', me.tel)];
-    show(dlg, bar(edit), el('div', { className: 'chips seg' }, LS.map(q => el('button', { textContent: x.LANG[q], className: q === l ? 'on' : '', onclick: () => view(kind, q) }))), kind === 'sos' ? el('div', { className: 'call' }, el('div', { className: 'go' }, TEL[l].map(([c, n]) => el('a', { className: 'btn', href: 'tel:' + n, textContent: `โทร ${n} (${c})` }))), el('p', { className: 'note', textContent: 'แตะปุ่มแดงเพื่อโทร หรือยื่นข้อความข้างล่างให้คนแถวนั้นช่วยเรียกให้' })) : '', el('div', { className: 'card' }, ...body.flat(3).filter(Boolean)),
+    show(dlg, bar(edit), el('div', { className: 'chips seg' }, LS.map(q => el('button', { textContent: x.LANG[q], className: q === l ? 'on' : '', onclick: () => view(kind, q) }))), kind === 'sos' ? el('div', { className: 'call' }, el('div', { className: 'go' }, TEL[l].map(([c, n]) => el('a', { className: 'btn', href: 'tel:' + n, textContent: `โทร ${n} (${c})` }))), el('p', { className: 'note', textContent: 'เลือกประเทศที่อยู่ตอนนี้ แตะเพื่อโทร หรือยื่นข้อความข้างล่างให้คนแถวนั้นช่วยเรียกให้' })) : '', el('div', { className: 'card' }, ...body.flat(3).filter(Boolean)),
       el('button', { className: 'btn wide', textContent: 'อ่านออกเสียงให้เขาฟัง', onclick: () => say(read.join(l === 'en' || l === 'ko' ? ' ' : ''), l) }));
   }
   draw(); return root;
