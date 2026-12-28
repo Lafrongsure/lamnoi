@@ -1,6 +1,8 @@
 import { dist } from './typo.js';
 import { strokes, FILES as STROKES } from './strokes.js';
 import { levels, softer, LEVEL } from './levels.js';
+import { talk } from './talk.js';
+import { cards, money, review, due, prices, rateNote, freshRate } from './mine.js';
 import * as N from './nlp.js';
 import { place, open as openInstall } from './install.js';
 const $ = s => document.querySelector(s);
@@ -48,6 +50,7 @@ function resultCard(t, l, rd, label, src, p) {
     el('div', { className: 'tools' },
       el('button', { textContent: 'ฟังเสียง', onclick: () => say(t, l) }),
       el('button', { textContent: 'โชว์ตัวใหญ่', onclick: () => enlarge(t, l, src) }),
+      (l === 'zh' || l === 'ja') && el('button', { textContent: 'วิธีเขียน', onclick: () => show($('#word'), closer(), el('p', { className: 'wr', lang: l, textContent: t }), strokes(t, l) || el('p', { className: 'note', textContent: 'ประโยคนี้ไม่มีตัวที่ต้องดูลำดับขีด' })) }),
       el('button', { textContent: 'คัดลอก', onclick: e => copy(t, e.target) }),
       star({ t, l, r: [rd, l !== 'th' && N.thai(t, l, p)].filter(Boolean).join(' · '), m: src }))));
 }
@@ -202,7 +205,8 @@ async function run() {
   if (!key || ph.length && !kids.length) kids.push(wordsBlock(text, from, to));
   if (ph.length) kids.push(el('h2', { textContent: 'ประโยคใกล้เคียงที่เตรียมไว้' }), el('div', {}, ph.map(x => phraseRow(x[1], to, from))));
   if (sure) { const p0 = kids[0]?.querySelector?.('.res'); speakBack(p0?.textContent, to); }
-  out.replaceChildren(...[guess].filter(Boolean), el('div', { id: 'full' }), ...kids); out.dataset.t = text;
+  const cash = prices(text, [from, to]);
+  out.replaceChildren(...[guess, cash.length && el('div', { className: 'soft cash' }, cash.map(c => el('p', {}, el('b', { textContent: c.text }))), el('small', { textContent: rateNote() }))].filter(Boolean), el('div', { id: 'full' }), ...kids); out.dataset.t = text;
   // ยังไม่มีคำแปลทั้งประโยค: ใช้เน็ตแปลให้เองหลังหยุดพิมพ์
   if (!sure && auto) { const t = mt[mtKey(text, from, to)]; if (t) full(text, t, from, to); else if (navigator.onLine) { $('#full').replaceChildren(el('p', { className: 'note', textContent: 'กำลังแปลทั้งประโยค…' })); clearTimeout(tmNet); tmNet = setTimeout(() => my === seq && goNet(text), 900); } else full(text, null, from, to, 'offline'); }
 }
@@ -213,7 +217,7 @@ async function lines(text, my) {
     const m = el('span', { className: 'm tr' }), ph = N.matchPhrases(t, a)[0], k = N.findKey(t.replace(/[.!?。！？]+$/, ''), a);
     const hit = ph?.[0] === 1 ? ph[1][N.COL[z]] : (k && N.gloss(k, a, z, t).slice(0, 3).join(', ')) || N.offline(t, a, z) || mt[mtKey(t, a, z)];
     if (hit) m.textContent = hit; else { const near = ph?.[0] > .72 ? ph[1][N.COL[z]] : ''; m.textContent = near ? `ประมาณว่า: ${near}` : 'แตะเพื่อดูทีละคำ'; todo.push([t, m]); }
-    return el('button', { className: 'row', onclick: () => { $('#ocr').replaceChildren(); $('#in').value = t; run(); scrollTo(0, 0); } }, el('span', { className: 'f', lang: a, textContent: t }), (a === 'zh' || a === 'ja') && el('span', { className: 'r', textContent: N.readLine(t, a) }), tha(t, a), m);
+    return el('button', { className: 'row', onclick: () => { $('#ocr').replaceChildren(); $('#in').value = t; run(); scrollTo(0, 0); } }, el('span', { className: 'f', lang: a, textContent: t }), (a === 'zh' || a === 'ja') && el('span', { className: 'r', textContent: N.readLine(t, a) }), tha(t, a), m, prices(t, [a, z]).map(c => el('span', { className: 'cash1', textContent: c.text })));
   });
   $('#out').replaceChildren(el('h2', { textContent: 'แปลทีละบรรทัด' }), el('div', { id: 'full' }), el('div', { className: 'lines' }, rows));
   if (!auto || !navigator.onLine) return;
@@ -279,31 +283,37 @@ const prime = () => new Promise(ok => {
   speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(' '); u.volume = 0; u.onend = u.onerror = ok; speechSynthesis.speak(u);
   setTimeout(ok, isIOS ? 700 : 0);
 });
-mic.onclick = async () => {
-  if (rec) return rec.done(); // แตะ "หยุด": ใช้ข้อความที่ได้ยินแล้วแปลเลย
-  if (!SR || deaf || store.get('nosr', 0) > Date.now()) return keyboardMic();
-  const me = rec = new SR(), l = from; let got = '', err = '', dog;
+// ฟังเสียงภาษา l แล้วบอกผลผ่าน h: on() เริ่มฟัง, part(ข้อความ), done(ข้อความ), none(สาเหตุ), keys() ใช้ไมค์ไม่ได้ให้พิมพ์แทน
+async function listen(l, h) {
+  if (!SR || deaf || store.get('nosr', 0) > Date.now()) return h.keys();
+  const me = rec = new SR(); let got = '', err = '', dog, quiet;
   me.lang = VOICE[l]; me.interimResults = true; me.continuous = false; me.maxAlternatives = 1;
-  $('#ocr').replaceChildren(); $('#in').value = ''; run(); tell('รอสักครู่…', true);
-  const watch = () => { clearTimeout(dog); dog = setTimeout(() => { if (rec !== me) return; rec = null; me.quit = true; if (got.trim()) return finish(); deaf = true; keyboardMic(); }, 9000); };
-  let quiet;
-  // เลิกฟังแล้วแปลสิ่งที่ได้ยิน (iPhone ห้ามสั่ง stop เพราะบั๊กด้านบน ปล่อยให้จบเอง)
-  me.done = () => { clearTimeout(dog); clearTimeout(quiet); me.quit = true; if (rec === me) rec = null; if (!isIOS) try { me.stop(); } catch {} got.trim() ? finish() : tell(''); };
-  const finish = () => { tell(''); $('#in').value = got.trim(); voice = true; run(); };
-  me.onstart = () => { if (!me.quit) tell(`กำลังฟังภาษา${LANG[l]} พูดได้เลย ${EX[l]}`, true); watch(); };
-  me.onresult = e => { if (me.quit) return; watch(); got = [...e.results].map(x => x[0].transcript).join(''); $('#in').value = got; $('#clr').hidden = false; clearTimeout(quiet); quiet = setTimeout(() => rec === me && got.trim() && me.done(), isIOS ? 2500 : 1800); }; // เงียบไปสักพัก = พูดจบ
+  const end = () => got.trim() ? h.done(got.trim()) : h.none(err);
+  const watch = () => { clearTimeout(dog); dog = setTimeout(() => { if (rec !== me) return; rec = null; me.quit = true; if (got.trim()) return end(); deaf = true; h.keys(); }, 9000); };
+  // เลิกฟังแล้วใช้สิ่งที่ได้ยิน (iPhone ห้ามสั่ง stop เพราะบั๊กด้านบน ปล่อยให้จบเอง)
+  me.done = () => { clearTimeout(dog); clearTimeout(quiet); me.quit = true; if (rec === me) rec = null; if (!isIOS) try { me.stop(); } catch {} err = 'stop'; end(); };
+  me.onstart = () => { if (!me.quit) h.on(); watch(); };
+  me.onresult = e => { if (me.quit) return; watch(); got = [...e.results].map(x => x[0].transcript).join(''); h.part(got); clearTimeout(quiet); quiet = setTimeout(() => rec === me && got.trim() && me.done(), isIOS ? 2500 : 1800); }; // เงียบไปสักพัก = พูดจบ
   me.onerror = e => (err = e.error);
-  me.onend = () => {
-    clearTimeout(dog); clearTimeout(quiet); if (me.quit || rec !== me) return; rec = null;
-    if (got.trim()) return finish();
-    if (err === 'not-allowed') tell('แอปยังใช้ไมค์ไม่ได้ ไปที่ตั้งค่าของเครื่อง แล้วอนุญาตไมโครโฟน หรือแตะไมค์บนแป้นพิมพ์แทน');
-    else if (err === 'service-not-allowed' || err === 'language-not-supported' || err === 'audio-capture') { store.set('nosr', Date.now() + 7 * 864e5); keyboardMic(); }
-    else if (err === 'network') tell('ฟังเสียงต้องใช้เน็ต ตอนนี้ลองพิมพ์ หรือแตะไมค์บนแป้นพิมพ์แทน');
-    else tell('ไม่ได้ยินเสียง แตะ "พูด" แล้วลองใหม่ พูดใกล้ๆ เครื่อง');
-  };
+  me.onend = () => { clearTimeout(dog); clearTimeout(quiet); if (me.quit || rec !== me) return; rec = null;
+    if (!got.trim() && (err === 'service-not-allowed' || err === 'language-not-supported' || err === 'audio-capture')) { store.set('nosr', Date.now() + 7 * 864e5); return h.keys(); } end(); };
   watch(); await prime(); if (me.quit) return;
-  try { me.start(); } catch { clearTimeout(dog); rec = null; keyboardMic(); }
+  try { me.start(); } catch { clearTimeout(dog); rec = null; h.keys(); }
+}
+mic.onclick = () => {
+  if (rec) return rec.done(); // แตะ "หยุด": ใช้ข้อความที่ได้ยินแล้วแปลเลย
+  const l = from; $('#ocr').replaceChildren(); $('#in').value = ''; run(); tell('รอสักครู่…', true);
+  listen(l, { on: () => tell(`กำลังฟังภาษา${LANG[l]} พูดได้เลย ${EX[l]}`, true), part: t => { $('#in').value = t; $('#clr').hidden = false; }, keys: keyboardMic,
+    done: t => { tell(''); $('#in').value = t; voice = true; run(); },
+    none: err => tell(err === 'stop' ? '' : err === 'not-allowed' ? 'แอปยังใช้ไมค์ไม่ได้ ไปที่ตั้งค่าของเครื่อง แล้วอนุญาตไมโครโฟน หรือแตะไมค์บนแป้นพิมพ์แทน' : err === 'network' ? 'ฟังเสียงต้องใช้เน็ต ตอนนี้ลองพิมพ์ หรือแตะไมค์บนแป้นพิมพ์แทน' : 'ไม่ได้ยินเสียง แตะ "พูด" แล้วลองใหม่ พูดใกล้ๆ เครื่อง') });
 };
+// แปลข้อความเดียวแบบไม่แตะหน้าจอ (ใช้ในโหมดคุยกัน): ในเครื่องก่อน ไม่ได้ค่อยใช้เน็ต
+async function translate(t, a, z) {
+  await N.needFor(a, z); const ph = N.matchPhrases(t, a)[0], bare = t.replace(/[.!?。！？]+$/, ''), k = N.findKey(bare, a);
+  const own = (a === 'th' && N.saying(t, z)) || (ph?.[0] === 1 && ph[1][N.COL[z]]) || (k && N.gloss(k, a, z, bare)[0]) || N.offline(t, a, z) || mt[mtKey(t, a, z)]; if (own) return own;
+  const r = await online(t, a, z); mt[mtKey(t, a, z)] = r; store.set('mt', mt); return r;
+}
+const ctx = { el, store, say, show, LANG, listen, translate, dlg: $('#info'), stop: () => rec?.done(), saved: () => saved, lang: () => (to === 'th' ? from : to), reading: (t, l) => (showTh && ready(l) ? N.thai(t, l) : ''), thai: (t, l) => (showTh && l !== 'th' && ready(l) ? N.thai(t, l) : ''), done: () => renderSaved() };
 // ตัวหนังสือใหญ่
 const size = $('#size'), big = v => { document.documentElement.classList.toggle('bigtext', v); size.setAttribute('aria-pressed', v); size.textContent = v ? 'ก−' : 'ก+'; size.ariaLabel = v ? 'ย่อตัวหนังสือ' : 'ขยายตัวหนังสือ'; };
 size.onclick = () => { const v = !store.get('big', false); store.set('big', v); big(v); }; big(store.get('big', false));
@@ -485,10 +495,18 @@ async function renderPh() {
 const phraseRowTh = (p, l) => el('button', { className: 'row', onclick: async () => { try { await N.needFor(l, 'th'); } catch {} N.data[l] ? phraseSheet(p, l) : enlarge(p[N.COL[l]], l, p[1]); } }, el('span', { className: 'f', textContent: p[1] }), el('span', { className: 'm', lang: l, textContent: p[N.COL[l]] }), el('span', { className: 'r', textContent: N.phraseReading(p, l) }), ready(l) && tha(p[N.COL[l]], l, p));
 $('#phl').onchange = renderPh;
 function renderSaved() {
+  const n = due(saved, store).length, all = saved.some(x => x.m);
+  $('#rev').replaceChildren(...(all ? [el('button', { className: 'btn ' + (n ? 'main' : ''), textContent: n ? `ทบทวน ${Math.min(n, 20)} คำ` : 'ทบทวนอีกรอบ', onclick: async () => { for (const l of new Set(saved.map(x => x.l))) if (l !== 'th') await N.needFor(l, 'th').catch(() => {}); review(ctx, !n); } })] : []));
   $('#svs').replaceChildren(...(saved.length ? saved.map(x => el('button', { className: 'row', onclick: async () => { if (x.w) { try { await N.needFor(x.l, 'th'); return word(N.findKey(x.t, x.l) || x.t, x.l); } catch {} } show($('#word'), closer(), resultCard(x.t, x.l, x.r, LANG[x.l], x.m)); } },
     el('span', { className: 'f', lang: x.l, textContent: x.t }), x.r && el('span', { className: 'r', textContent: x.r }), x.m && el('span', { className: 'm', textContent: x.m }))) : [el('p', { className: 'note', textContent: 'ยังไม่มีคำที่บันทึก กด "บันทึก" ที่คำหรือประโยคไหนก็ได้ แล้วจะมาอยู่ตรงนี้' })]));
 }
-function tab(v) { document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); for (const x of ['tr', 'ph', 'sv']) $('#v-' + x).hidden = x !== v; if (v === 'ph') renderPh(); if (v === 'sv') renderSaved(); scrollTo(0, 0); }
+let made = {};
+function tab(v) {
+  rec?.done(); speechSynthesis?.cancel();
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); for (const x of ['tr', 'tk', 'ph', 'sv']) $('#v-' + x).hidden = x !== v; document.body.classList.toggle('talking', v === 'tk');
+  if (v === 'ph') renderPh(); if (v === 'tk' && !made.tk) { made.tk = 1; talk($('#v-tk'), ctx); }
+  if (v === 'sv') { if (!made.sv) { made.sv = 1; $('#mine').replaceChildren(cards(ctx), money(ctx)); } renderSaved(); } scrollTo(0, 0);
+}
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => tab(b.dataset.v));
 
 // ---- เก็บไว้ใช้ออฟไลน์ ----
@@ -526,9 +544,9 @@ function about(msg) {
     el('button', { className: 'btn', textContent: auto ? 'ปิดการแปลผ่านเน็ตอัตโนมัติ' : 'เปิดการแปลผ่านเน็ตอัตโนมัติ', onclick: () => { auto = !auto; store.set('auto', auto); $('#net').hidden = auto; $('#info').close(); run(); } }), ' ',
     el('button', { className: 'btn', textContent: showTh ? 'ซ่อนคำอ่านไทย' : 'แสดงคำอ่านไทย', onclick: () => { showTh = !showTh; store.set('thread', showTh); $('#info').close(); run(); renderPh(); } }),
     el('p', { className: 'note', textContent: 'คำอ่านไทยเป็นเสียงใกล้เคียง กดฟังเสียงประกอบจะแม่นกว่า' }),
-    el('p', { className: 'note', textContent: 'คำศัพท์: Langle, Wiktionary, CC-CEDICT, JMdict/EDRDG, WordNet (CC BY-SA 4.0) · ส่วนประกอบตัวอักษร: Make Me a Hanzi (LGPL) · ลำดับขีดจีน: Make Me a Hanzi / Arphic · ลำดับขีดญี่ปุ่น: KanjiVG © Ulrich Apel (CC BY-SA 3.0) · ความหมายไทยบางส่วนเขียนด้วย AI อาจมีผิด · ประโยคตัวอย่าง: Tatoeba (CC BY 2.0 FR) · อ่านรูป: Tesseract' }));
+    el('p', { className: 'note', textContent: 'คำศัพท์: Langle, Wiktionary, CC-CEDICT, JMdict/EDRDG, WordNet (CC BY-SA 4.0) · ส่วนประกอบตัวอักษร: Make Me a Hanzi (LGPL) · ลำดับขีดจีน: Make Me a Hanzi / Arphic · ลำดับขีดญี่ปุ่น: KanjiVG © Ulrich Apel (CC BY-SA 3.0) · ความหมายไทยบางส่วนเขียนด้วย AI อาจมีผิด · ประโยคตัวอย่าง: Tatoeba (CC BY 2.0 FR) · อ่านรูป: Tesseract · เรตเงิน: fawazahmed0/exchange-api' }));
 }
-setLang(from, to); renderSaved();
+setLang(from, to); renderSaved(); freshRate(store);
 try { const d = sessionStorage.getItem('ln-draft'); if (d) { sessionStorage.removeItem('ln-draft'); $('#in').value = d; run(); } } catch {}
 if ('serviceWorker' in navigator) {
   // มีเวอร์ชันใหม่: โหลดหน้าใหม่ให้เอง แต่รอถ้ากำลังใช้อยู่
@@ -537,7 +555,7 @@ if ('serviceWorker' in navigator) {
   let typed = 0; $('#in').addEventListener('input', () => (typed = Date.now()));
   const swap = () => {
     if (!fresh) return;
-    if (rec || off.disabled || Date.now() - typed < 4000 || $('#ocr').childElementCount || document.querySelector('dialog[open]')) return void setTimeout(swap, 3000);
+    if (rec || off.disabled || document.body.classList.contains('talking') || Date.now() - typed < 4000 || $('#ocr').childElementCount || document.querySelector('dialog[open]')) return void setTimeout(swap, 3000);
     fresh = false; try { sessionStorage.setItem('ln-draft', $('#in').value); } catch {} location.reload();
   };
   setInterval(() => navigator.serviceWorker.getRegistration().then(g => g?.update()).catch(() => {}), 10 * 6e4);
