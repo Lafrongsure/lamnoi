@@ -35,8 +35,26 @@ function mergeKo() { if (merged || !D.thko || !D.th) return; merged = true; for 
 function addExtra() { if (!D.th) return; for (const [k, v] of Object.entries({ ...WORDS, 'กินข้าว': { en: 'to eat a meal', zh: '吃饭', ja: 'ご飯を食べる', ko: '밥을 먹다' }, ...EXTRA })) { const o = (D.th[k] ||= [9000, {}])[1]; for (const [l, w] of Object.entries(v)) { const c = l === 'en' ? w.replace(/^(the|an?) /, '') : w; o[l] = [c, ...(o[l] || []).filter(x => x !== c)].slice(0, 6); } } }
 // แปลประโยคไทยรูปแบบที่ใช้บ่อย ไม่ต้องใช้เน็ต
 const offline1 = (t, b) => saying(t, b) || pattern(t, b, (x, l) => { const w = has(D.th, x) && D.th[x][1][l]?.[0], k = w && findKey(w, l); return k && D[l][k][1][0]?.[0] === 'noun' ? w : undefined; }); // เติมเฉพาะคำนาม
+// แนะนำตัว: ชื่อคนต้องถอดเสียง ห้ามแปลความหมาย (我叫你丹 = ฉันชื่อ Nidan ไม่ใช่ แดน) -> { th: คำแปลส่วนชื่อ, rest: ที่เหลือ }
+const HI = { zh: '你好|您好|大家好|嗨|哈喽', ja: 'こんにちは|はじめまして|初めまして|どうも', ko: '안녕하세요|안녕하십니까|안녕', en: 'hello|hi there|hi|hey' };
+const INTRO = {
+  zh: [/^(?:我叫做|我叫|我的名字叫做|我的名字叫|我的名字是|我名叫|我名字叫)([\u3400-\u9FFF·]{1,4}?|[A-Za-z][A-Za-z ·]*?)(?=很高兴|认识|见到|你呢|您呢|你叫|您贵|请问|来自|我|今年|是|[，,。.!！\s]|$)/],
+  ja: [/^(?:私の名前は|わたしの名前は|僕の名前は|名前は)(.{1,12}?)(?:です|といいます|と言います|と申します)/, /^(?:私は|わたしは|僕は)?(.{1,12}?)(?:といいます|と言います|と申します)/, /^(?:私は|わたしは|僕は)([ァ-ヶー・]{2,12})です/],
+  ko: [/^(?:제|내) ?이름은 ?([가-힣A-Za-z ]{1,12}?)(?:이에요|예요|이예요|입니다|이라고 ?해요|라고 ?해요|이라고 ?합니다|라고 ?합니다|이야|야)/, /^(?:저는|나는) ?([가-힣A-Za-z ]{1,12}?)(?:이라고|라고) ?(?:해요|합니다|해)/],
+  en: [/^(?:my name is|my name's|you can call me|call me) ([A-Za-z'’-]+(?: [A-Z][A-Za-z'’-]*){0,2})/i],
+};
+export function intro(text, l) {
+  let t = text.trim(), hi = ''; if (!INTRO[l]) return null;
+  const h = t.match(new RegExp(`^(${HI[l]})(?:です)?[\\s,，、。.!！]*`, 'i')); if (h && h[0].length < t.length) { hi = /はじめ|初め/.test(h[1]) ? 'ยินดีที่ได้รู้จัก ' : 'สวัสดี '; t = t.slice(h[0].length); }
+  const m = INTRO[l].map(r => t.match(r)).find(Boolean); if (!m) return null; const n = m[1].trim(); if (!n || /^(什么|啥|谁|何|なん|なに|뭐|뭐라고|무엇|what|who)/i.test(n)) return null;
+  // หน้าตาคล้ายแต่ไม่ใช่ชื่อ: 我叫了出租车, 我叫外卖, 我叫你起床, これは何と…
+  if (l === 'zh' && (/^[了过着他她它们车人]/.test(n) || (n.length > 1 && has(D.zh, n)) || (n[0] === '你' && (n.length > 2 && has(D.zh, n.slice(1)) || /^你[来去走吃看等说做们别不快]/.test(n))))) return null;
+  if (l === 'ja' && /[はがをに、]|^[これそあ]れ|^何/.test(n)) return null;
+  let show = n; if (!/^[A-Za-z]/.test(n)) { const r = thai(n, l), py = l === 'zh' ? readLine(n, 'zh').normalize('NFD').replace(/[\u0300-\u036f\s'’]/g, '') : ''; show = py ? `${py[0].toUpperCase() + py.slice(1)} (${r.replace(/ /g, '')})` : r.replace(/ /g, ''); }
+  return { th: `${hi}ฉันชื่อ ${show}`, rest: t.slice(m[0].length).replace(/^[\s,，、。.!！]+/, '') };
+}
 export function offline(t, a, b) {
-  if (a !== 'th') return null;
+  if (a !== 'th') { const i = b === 'th' && intro(t, a); if (!i) return null; if (!i.rest) return i.th; const p = matchPhrases(i.rest, a)[0]; return p?.[0] === 1 ? `${i.th} ${p[1][1]}` : null; }
   // "สวัสดี + ประโยค" / "ขอโทษ + ประโยค": แปลแยกแล้วต่อกัน
   const m = t.trim().match(/^(สวัสดี(?:ตอนเช้า|ตอนบ่าย|ตอนเย็น)?|ขอโทษ|อรุณสวัสดิ์)(?:ครับ|คับ|ค่ะ|คะ|จ้า|นะครับ|นะคะ)?[\s,]*(.+)$/);
   const one = x => { const p = matchPhrases(x, 'th')[0]; return p?.[0] === 1 ? p[1][COL[b]] : offline1(x, b); };
@@ -207,7 +225,7 @@ export function readLine(text, l) {
   return segment(text, l).map((s, i, arr) => readSeg(s, l, i, arr)).join('').replace(l === 'zh' ? /\s*([。？！，、?!,.])\s*/g : /$^/g, (m, c) => ({ '。': '. ', '？': '? ', '！': '! ', '，': ', ', '、': ', ' })[c] || c + ' ').trim();
 }
 function readSeg(s, l, i0, arr) {
-  if (!s.k) return s.t;
+  if (!s.k) return l === 'zh' && /^[A-Za-z]/.test(s.t) ? ' ' + s.t : s.t;
   if (l === 'zh') return ' ' + D.zh[s.k][0];
   if (!/[\u3400-\u9FFF]/.test(s.t) || !D.ja[s.k]) return s.t;
   if (s.k === '来る') return s.t.replace('来', /^来(る|れば|られ)/.test(s.t) ? 'く' : /^来な|^来い/.test(s.t) ? 'こ' : 'き');
@@ -228,7 +246,7 @@ export function thai(text, l, p) {
 }
 function thaiRaw(text, l, p) {
   try {
-    if (l === 'zh') return thaiPinyin(p?.[6] || readLine(text, 'zh'));
+    if (l === 'zh') return p?.[6] ? thaiPinyin(p[6]) : text.split(/([A-Za-z][A-Za-z'’ .-]*[A-Za-z]|[A-Za-z])/).map((x, i) => i % 2 ? x.split(' ').map(w => (D.en && D.enl && enThai(w)) || w).join(' ') : thaiPinyin(readLine(x, 'zh'))).join(' ');
     if (l === 'ko') return thaiHangul(text);
     if (l === 'ja') return thaiKana(p?.[9] || spoken(text)).replace(/\s+/g, ' ').trim();
     if (l === 'en') return segment(text, 'en').map(s => /[A-Za-z]/.test(s.t) ? enThai(s.t) || s.t : s.t).join('');

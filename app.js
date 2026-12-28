@@ -23,6 +23,7 @@ $('#phl').querySelector('[value=th]').remove();
 $('#phl').value = to === 'th' ? 'ja' : to;
 
 function say(t, l) {
+  if (l === 'th') t = t.replace(/[A-Z][a-z]+ \(([ก-๙]+)\)/g, '$1'); // ชื่อคน: อ่านเฉพาะคำอ่านไทย
   if (!('speechSynthesis' in window)) return;
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(t); u.lang = VOICE[l]; u.rate = .85;
@@ -254,7 +255,7 @@ async function full(text, t, a, z, why) {
 async function goNet(text) {
   const [a, z] = [from, to], b = $('#net'); b.disabled = true; b.textContent = 'กำลังแปล…';
   try {
-    const k = mtKey(text, a, z), t = mt[k] || await online(text, a, z);
+    const k = mtKey(text, a, z), t = mt[k] || await withName(text, a, z) || await online(text, a, z);
     if (!mt[k]) { mt[k] = t; const ks = Object.keys(mt); if (ks.length > 300) delete mt[ks[0]]; store.set('mt', mt); }
     await full(text, t, a, z);
   } catch (e) { await full(text, null, a, z, !navigator.onLine ? 'offline' : e.message === 'quota' ? 'quota' : 'api'); }
@@ -270,12 +271,14 @@ $('#swap').onclick = () => { const t = $('.res')?.textContent; setLang(to, from)
 // ---- พูดแทนพิมพ์ ----
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition, mic = $('#mic'), hear = $('#hear');
 let rec = null, voice = false; // voice = คำแปลรอบนี้มาจากการพูด ให้อ่านออกเสียงให้เลย
+const DICT = 'เครื่องนี้ยังไม่เปิดให้พูดแทนพิมพ์ ไปที่ตั้งค่า > แป้นพิมพ์ แล้วเปิด "การป้อนตามคำบอก" จากนั้นเปิดหน้านี้ใหม่ ตอนนี้พิมพ์ไปก่อนได้';
 const EX = { th: 'เช่น "ห้องน้ำอยู่ที่ไหน"', zh: '', ja: '', en: '', ko: '' };
 const tell = (t, on) => { hear.textContent = t; hear.hidden = !t; mic.classList.toggle('on', !!on); mic.querySelector('span').textContent = on ? 'หยุด' : 'พูด'; };
 function speakBack(t, l) { if (voice && t) { voice = false; say(t, l); } }
 // ถ้าเครื่องไม่ให้แอปใช้ไมค์ตรงๆ: เปิดแป้นพิมพ์ให้ แล้วบอกให้กดไมค์บนแป้นพิมพ์
-const keyboardMic = () => { tell('แตะรูปไมค์บนแป้นพิมพ์ แล้วพูดได้เลย'); $('#in').value = ''; run(); voice = true; $('#in').focus(); };
+const keyboardMic = err => { tell(err === 'service-not-allowed' ? DICT : matchMedia('(pointer:coarse)').matches ? 'แตะรูปไมค์บนแป้นพิมพ์ แล้วพูดได้เลย' : 'ใช้ไมค์ในเบราว์เซอร์นี้ไม่ได้ พิมพ์แทนได้เลย'); $('#in').value = ''; run(); voice = true; $('#in').focus(); };
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const noMic = {}; // เหตุผลที่ไมค์ใช้ไม่ได้ในรอบนี้ ('*' = ทุกภาษา) เปิดแอปใหม่แล้วลองใหม่เสมอ
 let deaf = false; // ไมค์ของ iPhone เงียบไปในรอบนี้ (WebKit bug 321436) ใช้ไมค์แป้นพิมพ์แทนจนกว่าจะเปิดแอปใหม่
 // iOS 27: ต้องพูดเสียงสั้นๆ ก่อน แล้วค่อยเริ่มฟังหลังเสียงจบ และห้ามเรียก stop()/abort() ไม่งั้นครั้งต่อไปจะไม่ได้ยิน
 const prime = () => new Promise(ok => {
@@ -285,18 +288,18 @@ const prime = () => new Promise(ok => {
 });
 // ฟังเสียงภาษา l แล้วบอกผลผ่าน h: on() เริ่มฟัง, part(ข้อความ), done(ข้อความ), none(สาเหตุ), keys() ใช้ไมค์ไม่ได้ให้พิมพ์แทน
 async function listen(l, h) {
-  if (!SR || deaf || store.get('nosr', 0) > Date.now()) return h.keys();
+  if (!SR || deaf || noMic['*'] || noMic[l]) return h.keys(noMic['*'] || noMic[l]);
   const me = rec = new SR(); let got = '', err = '', dog, quiet;
   me.lang = VOICE[l]; me.interimResults = true; me.continuous = false; me.maxAlternatives = 1;
   const end = () => got.trim() ? h.done(got.trim()) : h.none(err);
-  const watch = () => { clearTimeout(dog); dog = setTimeout(() => { if (rec !== me) return; rec = null; me.quit = true; if (got.trim()) return end(); deaf = true; h.keys(); }, 9000); };
+  const watch = () => { clearTimeout(dog); dog = setTimeout(() => { if (rec !== me) return; rec = null; me.quit = true; if (got.trim()) return end(); if (!isIOS) { try { me.abort(); } catch {} return h.none(''); } deaf = true; h.keys(); }, 9000); };
   // เลิกฟังแล้วใช้สิ่งที่ได้ยิน (iPhone ห้ามสั่ง stop เพราะบั๊กด้านบน ปล่อยให้จบเอง)
   me.done = () => { clearTimeout(dog); clearTimeout(quiet); me.quit = true; if (rec === me) rec = null; if (!isIOS) try { me.stop(); } catch {} err = 'stop'; end(); };
   me.onstart = () => { if (!me.quit) h.on(); watch(); };
   me.onresult = e => { if (me.quit) return; watch(); got = [...e.results].map(x => x[0].transcript).join(''); h.part(got); clearTimeout(quiet); quiet = setTimeout(() => rec === me && got.trim() && me.done(), isIOS ? 2500 : 1800); }; // เงียบไปสักพัก = พูดจบ
   me.onerror = e => (err = e.error);
   me.onend = () => { clearTimeout(dog); clearTimeout(quiet); if (me.quit || rec !== me) return; rec = null;
-    if (!got.trim() && (err === 'service-not-allowed' || err === 'language-not-supported' || err === 'audio-capture')) { store.set('nosr', Date.now() + 7 * 864e5); return h.keys(); } end(); };
+    if (!got.trim() && (err === 'service-not-allowed' || err === 'language-not-supported' || err === 'audio-capture')) { noMic[err === 'language-not-supported' ? l : '*'] = err; return h.keys(err); } end(); };
   watch(); await prime(); if (me.quit) return;
   try { me.start(); } catch { clearTimeout(dog); rec = null; h.keys(); }
 }
@@ -308,12 +311,13 @@ mic.onclick = () => {
     none: err => tell(err === 'stop' ? '' : err === 'not-allowed' ? 'แอปยังใช้ไมค์ไม่ได้ ไปที่ตั้งค่าของเครื่อง แล้วอนุญาตไมโครโฟน หรือแตะไมค์บนแป้นพิมพ์แทน' : err === 'network' ? 'ฟังเสียงต้องใช้เน็ต ตอนนี้ลองพิมพ์ หรือแตะไมค์บนแป้นพิมพ์แทน' : 'ไม่ได้ยินเสียง แตะ "พูด" แล้วลองใหม่ พูดใกล้ๆ เครื่อง') });
 };
 // แปลข้อความเดียวแบบไม่แตะหน้าจอ (ใช้ในโหมดคุยกัน): ในเครื่องก่อน ไม่ได้ค่อยใช้เน็ต
+async function withName(t, a, z) { const i = z === 'th' && N.intro(t, a); return i ? (i.rest ? `${i.th} ${await translate(i.rest, a, z)}` : i.th) : null; }
 async function translate(t, a, z) {
   await N.needFor(a, z); const ph = N.matchPhrases(t, a)[0], bare = t.replace(/[.!?。！？]+$/, ''), k = N.findKey(bare, a);
   const own = (a === 'th' && N.saying(t, z)) || (ph?.[0] === 1 && ph[1][N.COL[z]]) || (k && N.gloss(k, a, z, bare)[0]) || N.offline(t, a, z) || mt[mtKey(t, a, z)]; if (own) return own;
-  const r = await online(t, a, z); mt[mtKey(t, a, z)] = r; store.set('mt', mt); return r;
+  const r = await withName(t, a, z) || await online(t, a, z); mt[mtKey(t, a, z)] = r; store.set('mt', mt); return r;
 }
-const ctx = { el, store, say, show, LANG, listen, translate, dlg: $('#info'), stop: () => rec?.done(), saved: () => saved, lang: () => (to === 'th' ? from : to), reading: (t, l) => (showTh && ready(l) ? N.thai(t, l) : ''), thai: (t, l) => (showTh && l !== 'th' && ready(l) ? N.thai(t, l) : ''), done: () => renderSaved() };
+const ctx = { el, store, say, show, LANG, listen, translate, dlg: $('#info'), dict: DICT, stop: () => rec?.done(), saved: () => saved, lang: () => (to === 'th' ? from : to), reading: (t, l) => (showTh && ready(l) ? N.thai(t, l) : ''), thai: (t, l) => (showTh && l !== 'th' && ready(l) ? N.thai(t, l) : ''), done: () => renderSaved() };
 // ตัวหนังสือใหญ่
 const size = $('#size'), big = v => { document.documentElement.classList.toggle('bigtext', v); size.setAttribute('aria-pressed', v); size.textContent = v ? 'ก−' : 'ก+'; size.ariaLabel = v ? 'ย่อตัวหนังสือ' : 'ขยายตัวหนังสือ'; };
 size.onclick = () => { const v = !store.get('big', false); store.set('big', v); big(v); }; big(store.get('big', false));
