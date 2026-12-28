@@ -174,9 +174,10 @@ async function run() {
     const c = N.correct(text, from);
     if (c !== text) { guess = el('p', { className: 'guess' }, 'เข้าใจว่า ', el('b', { lang: from, textContent: c }), el('button', { className: 'lnk', textContent: 'ไม่ใช่ แปลตามที่พิมพ์', onclick: () => { asTyped = typed; run(); } })); text = c; }
   }
-  const kids = [], ph = N.matchPhrases(text, from), key = N.findKey(text, from);
+  const say1 = from === 'th' && N.saying(text, to), kids = [], ph = N.matchPhrases(text, from);
+  let key = say1 ? null : N.findKey(text, from); if (key && to !== 'th' && !N.gloss(key, from, to, text).length) key = null; // รู้จักคำแต่ไม่มีคำแปลภาษานี้: แปลแบบประโยคต่อ อย่าขึ้นหน้าว่าง
   if (key && from !== 'th' && to === 'th') { speakBack(N.gloss(key, from, 'th')[0], 'th'); return out.replaceChildren(...[guess, entry(key, from, text, null)].filter(Boolean)); } // ค้นคำเดียว: เปิดหน้าคำศัพท์เต็มเลย
-  if (ph[0]?.[0] === 1) { const p = ph.shift()[1]; kids.push(resultCard(p[N.COL[to]], to, N.phraseReading(p, to), LANG[to], text, p)); }
+  if (ph[0]?.[0] === 1 && !say1) { const p = ph.shift()[1]; kids.push(resultCard(p[N.COL[to]], to, N.phraseReading(p, to), LANG[to], text, p)); }
   else if (key) {
     const g = N.gloss(key, from, to, text);
     if (g.length) {

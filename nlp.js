@@ -1,4 +1,6 @@
 import { pattern, EXTRA, POST, PRE } from './pattern.js';
+import { WORDS, KEYS, saying } from './words.js';
+export { saying };
 import { sound, nearest, dist, fixEdges, EDGE } from './typo.js';
 import { thaiPinyin, thaiKana, thaiHangul, thaiIPA } from './thairead.js';
 // ตัวตัดคำ + เปิดพจนานุกรม ทำงานในเครื่องทั้งหมด ไม่ต้องใช้เน็ต
@@ -29,9 +31,9 @@ export const needFor = async (a, b) => { await need('phrases', 'th', ...FILES[a]
 export const needAll = () => need('phrases', 'th', ...Object.values(FILES).flat()).then(mergeKo);
 let merged = false;
 function mergeKo() { if (merged || !D.thko || !D.th) return; merged = true; for (const [k, v] of Object.entries(D.thko)) { if (!has(D.th, k)) D.th[k] = [60000, {}]; D.th[k][1].ko = v; } addExtra(); }
-function addExtra() { if (!D.th) return; for (const [k, v] of Object.entries(EXTRA)) { const o = (D.th[k] ||= [9000, {}])[1]; for (const [l, w] of Object.entries(v)) { const c = l === 'en' ? w.replace(/^(the|an?) /, '') : w; o[l] = [c, ...(o[l] || []).filter(x => x !== c)].slice(0, 6); } } }
+function addExtra() { if (!D.th) return; for (const [k, v] of Object.entries({ ...WORDS, 'กินข้าว': { en: 'to eat a meal', zh: '吃饭', ja: 'ご飯を食べる', ko: '밥을 먹다' }, ...EXTRA })) { const o = (D.th[k] ||= [9000, {}])[1]; for (const [l, w] of Object.entries(v)) { const c = l === 'en' ? w.replace(/^(the|an?) /, '') : w; o[l] = [c, ...(o[l] || []).filter(x => x !== c)].slice(0, 6); } } }
 // แปลประโยคไทยรูปแบบที่ใช้บ่อย ไม่ต้องใช้เน็ต
-const offline1 = (t, b) => pattern(t, b, (x, l) => { const w = has(D.th, x) && D.th[x][1][l]?.[0], k = w && findKey(w, l); return k && D[l][k][1][0]?.[0] === 'noun' ? w : undefined; }); // เติมเฉพาะคำนาม
+const offline1 = (t, b) => saying(t, b) || pattern(t, b, (x, l) => { const w = has(D.th, x) && D.th[x][1][l]?.[0], k = w && findKey(w, l); return k && D[l][k][1][0]?.[0] === 'noun' ? w : undefined; }); // เติมเฉพาะคำนาม
 export function offline(t, a, b) {
   if (a !== 'th') return null;
   // "สวัสดี + ประโยค" / "ขอโทษ + ประโยค": แปลแยกแล้วต่อกัน
@@ -276,7 +278,7 @@ export function correct(text, l) {
   let t = text.trim().replace(/\s+/g, ' '), c; do { c = t; t = t.replace(POST, ''); } while (c !== t && t); if (!t) return text;
   const orig = t;
   // ทั้งประโยคใกล้กับประโยคจำเป็น (ประโยคแพ้/ปฏิเสธ ต้องเสียงตรงกันเท่านั้น ห้ามเดา)
-  phr ||= D.phrases.map(p => [p[1], sound(norm(p[1]))]);
+  phr ||= [...D.phrases.map(p => [p[1], sound(norm(p[1]))]), ...KEYS.map(k => [k, sound(k)])];
   const no = /แพ|ไม่|ห้าม|อย่า/.test(t), hit = nearest(norm(text), phr, no) || nearest(norm(t), phr, no); if (hit) return hit;
   t = fixEdges(t.replace(/ /g, ''));
   const pre = t.match(PRE)?.[0] || '', body = t.slice(pre.length);
