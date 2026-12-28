@@ -37,7 +37,7 @@ export function offline(t, a, b) {
   const m = t.trim().match(/^(สวัสดี(?:ตอนเช้า|ตอนบ่าย|ตอนเย็น)?|ขอโทษ|อรุณสวัสดิ์)(?:ครับ|คับ|ค่ะ|คะ|จ้า|นะครับ|นะคะ)?[\s,]*(.+)$/);
   const one = x => { const p = matchPhrases(x, 'th')[0]; return p?.[0] === 1 ? p[1][COL[b]] : offline1(x, b); };
   if (m) { const rest = one(m[2]), h = D.phrases.find(p => p[1] === (m[1] === 'ขอโทษ' ? 'ขอโทษนะคะ รบกวนหน่อย' : m[1])); if (rest && h) return h[COL[b]] + (b === 'zh' || b === 'ja' ? '' : ' ') + rest; }
-  return offline1(t, b);
+  return offline1(SAME.slice(0, 1).reduce((x, [p, q]) => x.replace(p, q), t), b);
 }
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
@@ -239,7 +239,9 @@ export function spoken(text) { // คานะตามเสียงพูด�
 // ---- ประโยคจำเป็น ----  [หมวด, ไทย, อังกฤษ, จีน, ญี่ปุ่น, คานะ, พินอิน]
 export const COL = { th: 1, en: 2, zh: 3, ja: 4, ko: 8 };
 export const phraseReading = (p, l) => l === 'zh' ? p[6] : l === 'ja' ? p[5] : '';
-const norm = s => s.toLowerCase().replace(/[\s.,!?。、？！，'’"ๆ]/g, '').replace(/(ครับ|ค่ะ|คะ|นะคะ|นะ)$/, '');
+// คำพูดหลายแบบที่ความหมายเดียวกัน -> แบบเดียวกับที่ใช้ในประโยคจำเป็น เพิ่มคู่ใหม่ตรงนี้ได้
+const SAME = [[/ชื่อว่า/g, 'ชื่อ'], [/เท่าไหร่|เท่าไร่/g, 'เท่าไร'], [/อยู่(?:ตรงไหน|แถวไหน|ไหน)/g, 'อยู่ที่ไหน'], [/มั้ย|มั๊ย|ไม๊|หรือเปล่า|รึเปล่า|ป่าว(?=$)/g, 'ไหม'], [/^(?:ผม|หนู|ดิฉัน|เรา)/, 'ฉัน'], [/ห้องสุขา|สุขา/g, 'ห้องน้ำ'], [/อังกิด/g, 'อังกฤษ'], [/โรงบาล/g, 'โรงพยาบาล'], [/หนังสือเดินทาง/g, 'พาสปอร์ต'], [/เก็บตังค์|เก็บเงิน|คิดเงิน|คิดตังค์/g, 'เช็คบิล'], [/ใช้เวลาเท่าไร|นานแค่ไหน/g, 'ใช้เวลานานเท่าไร'], [/ขอบคุณ(?=$)/g, 'ขอบคุณมาก']];
+const norm = s => (/[ก-๙]/.test(s) ? SAME.reduce((t, [a, b]) => t.replace(a, b), s.trim().replace(/\s+/g, '').replace(/(ครับ|คับ|ค่ะ|คะ|นะคะ|นะครับ|จ้า)+[?.!]*$/, '')) : s).toLowerCase().replace(/[\s.,!?。、？！，'’"ๆ]/g, '').replace(/(ครับ|ค่ะ|คะ|นะคะ|นะ)$/, '');
 const grams = s => { const g = new Set(); for (let i = 0; i < s.length - 1; i++) g.add(s.slice(i, i + 2)); return g; };
 export function matchPhrases(t, l) {
   const q = norm(t), gq = grams(q); if (q.length < 2) return [];
