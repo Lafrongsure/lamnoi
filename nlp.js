@@ -92,6 +92,7 @@ export function findKey(w, l) {
   if (l === 'zh') return has(D.zh, w) ? w : has(D.zhs, w) ? D.zhs[w] : null;
   if (l === 'th') return has(D.th, w) ? w : null;
   const x = w.toLowerCase().replace(/’/g, "'");
+  if (x.includes("'") && has(EN_G, x)) return x;
   if (has(D.en, x)) return x; if (has(D.enl, x)) return D.enl[x]; if (has(D.en, w)) return w;
   return null;
 }
@@ -162,14 +163,14 @@ export function compounds(k, l) {
   }
   return r.sort((a, b) => a[0] - b[0] || a[1].length - b[1].length).map(x => x[1]);
 }
-const EN_G = { the: '(เจาะจงคำนาม)', a: 'หนึ่ง', an: 'หนึ่ง' };
+const EN_G = { the: '(เจาะจงคำนาม)', a: 'หนึ่ง', an: 'หนึ่ง', "it's": 'มันคือ', "i'm": 'ฉันคือ', "you're": 'คุณคือ', "he's": 'เขาคือ', "she's": 'เธอคือ', "we're": 'เราคือ', "they're": 'พวกเขาคือ', "that's": 'นั่นคือ', "what's": 'อะไรคือ', "there's": 'มี', "let's": '...กันเถอะ', "don't": 'ไม่, อย่า', "doesn't": 'ไม่', "didn't": 'ไม่ได้', "can't": 'ไม่สามารถ', "won't": 'จะไม่', "isn't": 'ไม่ใช่', "aren't": 'ไม่ใช่', "i'll": 'ฉันจะ', "i've": 'ฉันได้', "i'd": 'ฉันอยาก' };
 const splitG = g => g.replace(/\([^)]*\)|\[[^\]]*\]/g, '').split(/[,;]/).map(x => x.trim()).filter(Boolean);
 const enKeys = k => splitG(k || '').map(x => x.toLowerCase().replace(/^(to|a|an|the) /, ''));
 const uniq = a => [...new Set(a)];
 // คำแปลของคำหนึ่งคำ (k = รูปพจนานุกรม) เป็นภาษา b
 export function gloss(k, a, b, surface) {
   if (!k) return [];
-  if (a === 'en' && b === 'th' && EN_G[k]) return [EN_G[k]];
+  if (a === 'en' && has(EN_G, k)) { if (b === 'th') return [EN_G[k]]; if (!has(D.en, k)) return []; }
   if (a === 'ko' && KG.has(surface) && surface === k && surface.length < 4) return b === 'th' ? [KG.get(k)] : [];
   if (a === 'ja' && GRAM.has(surface || k)) return b === 'th' ? [GRAM.get(surface || k)] : [];
   if (a === 'th') return D.th[k][1][b] || [];

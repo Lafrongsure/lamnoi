@@ -109,3 +109,12 @@ mark{border:0;color:var(--g);font-weight:600}
 .lnk2{color:var(--sub);text-decoration:underline;text-underline-offset:3px;margin-top:8px}
 .inst progress{height:12px;margin-top:6px}
 #inst:focus{outline:0}.inst .note,.steps li div{text-wrap:balance}
+
+/* รูปถ่าย */
+.pic{position:relative;width:fit-content;max-width:100%;margin:14px auto 6px;user-select:none;-webkit-user-select:none}
+#ocr .pic img{margin:0;max-height:52vh}
+.pic.on{touch-action:none;cursor:crosshair;outline:3px dashed var(--y);outline-offset:3px;border-radius:6px}
+.pic.on img{pointer-events:none;-webkit-touch-callout:none}
+.sel{position:absolute;border:3px solid var(--y);background:#f2b90c33;border-radius:4px;pointer-events:none}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end}.two label{margin:0}
+.lines .tr{color:var(--ink);font-size:17.5px;margin-top:2px}

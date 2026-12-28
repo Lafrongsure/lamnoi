@@ -60,7 +60,7 @@ function phraseSheet(p, l) {
 const closer = back => el('div', { className: 'x-row' }, back ? el('button', { textContent: '‹ ย้อนกลับ', onclick: back }) : el('span'), el('button', { textContent: 'ปิด', onclick: () => $('#word').close() }));
 
 function wordsBlock(text, a, b) {
-  const segs = N.segment(text, a, b).filter(s => /[\p{L}\p{N}]/u.test(s.t));
+  const segs = N.segment(text, a, b).filter(s => /\p{L}/u.test(s.t));
   return el('div', {}, el('h2', { textContent: 'แตะคำเพื่อดูความหมายและตัวอย่าง' }), el('div', { className: 'words' }, segs.map(s => {
     const g = N.gloss(s.k, a, b, s.t).slice(0, 1).join(''), rd = N.readLine(s.t, a);
     return el('button', { className: 'w' + (s.k ? '' : ' x'), disabled: !s.k, onclick: () => word(s.k, a, s.t) },
@@ -163,6 +163,7 @@ async function run() {
   if (!N.data[from] || !N.data[to]) out.replaceChildren(el('p', { className: 'note', textContent: 'กำลังเปิดพจนานุกรม…' }));
   try { await N.needFor(from, to); } catch { return out.replaceChildren(el('p', { className: 'note', textContent: 'โหลดพจนานุกรมไม่ได้ ต่อเน็ตแล้วกด "เก็บไว้ใช้ออฟไลน์" ก่อนนะ' })); }
   if (my !== seq) return;
+  if (/\n/.test(text)) return lines(text, my);
   const kids = [], ph = N.matchPhrases(text, from), key = N.findKey(text, from);
   if (key && from !== 'th' && to === 'th') return out.replaceChildren(entry(key, from, text, null)); // ค้นคำเดียว: เปิดหน้าคำศัพท์เต็มเลย
   if (ph[0]?.[0] === 1) { const p = ph.shift()[1]; kids.push(resultCard(p[N.COL[to]], to, N.phraseReading(p, to), LANG[to], text, p)); }
@@ -183,6 +184,22 @@ async function run() {
   out.replaceChildren(el('div', { id: 'full' }), ...kids);
   // ยังไม่มีคำแปลทั้งประโยค: ใช้เน็ตแปลให้เองหลังหยุดพิมพ์
   if (!sure && auto) { const t = mt[mtKey(text, from, to)]; if (t) full(text, t, from, to); else if (navigator.onLine) { $('#full').replaceChildren(el('p', { className: 'note', textContent: 'กำลังแปลทั้งประโยค…' })); clearTimeout(tmNet); tmNet = setTimeout(() => my === seq && goNet(text), 900); } else full(text, null, from, to, 'offline'); }
+}
+// หลายบรรทัด (จากรูปหรือวางมา): แสดงคำแปลทีละบรรทัด แตะเพื่อดูทีละคำ
+async function lines(text, my) {
+  const [a, z] = [from, to], ls = text.split('\n').map(x => x.trim()).filter(Boolean).slice(0, 40), todo = [];
+  const rows = ls.map(t => {
+    const m = el('span', { className: 'm tr' }), ph = N.matchPhrases(t, a)[0], k = N.findKey(t.replace(/[.!?。！？]+$/, ''), a);
+    const hit = ph?.[0] === 1 ? ph[1][N.COL[z]] : (k && N.gloss(k, a, z, t).slice(0, 3).join(', ')) || N.offline(t, a, z) || mt[mtKey(t, a, z)];
+    if (hit) m.textContent = hit; else { const near = ph?.[0] > .72 ? ph[1][N.COL[z]] : ''; m.textContent = near ? `ประมาณว่า: ${near}` : 'แตะเพื่อดูทีละคำ'; todo.push([t, m]); }
+    return el('button', { className: 'row', onclick: () => { $('#ocr').replaceChildren(); $('#in').value = t; run(); scrollTo(0, 0); } }, el('span', { className: 'f', lang: a, textContent: t }), (a === 'zh' || a === 'ja') && el('span', { className: 'r', textContent: N.readLine(t, a) }), tha(t, a), m);
+  });
+  $('#out').replaceChildren(el('h2', { textContent: 'แปลทีละบรรทัด' }), el('div', { id: 'full' }), el('div', { className: 'lines' }, rows));
+  if (!auto || !navigator.onLine) return;
+  for (const [t, m] of todo.slice(0, 12)) { if (my !== seq) return;
+    const old = m.textContent; m.textContent = 'กำลังแปล…';
+    try { const x = await online(t, a, z); mt[mtKey(t, a, z)] = x; store.set('mt', mt); m.textContent = x; } catch (e) { m.textContent = old; if (e.message === 'quota') { if (my === seq) $('#full')?.replaceChildren(el('p', { className: 'note', textContent: 'โควตาแปลฟรีของวันนี้เต็มแล้ว แตะแต่ละบรรทัดเพื่อดูทีละคำได้' })); return; } }
+  }
 }
 let auto = store.get('auto', true), tmNet; const mt = store.get('mt', {}), mtKey = (t, a, b) => `${a}>${b}:${t}`;
 const MT = { th: 'th', zh: 'zh-CN', ja: 'ja', en: 'en', ko: 'ko' };
@@ -214,7 +231,7 @@ async function goNet(text) {
   } catch (e) { await full(text, null, a, z, !navigator.onLine ? 'offline' : e.message === 'quota' ? 'quota' : 'api'); }
   b.disabled = false; b.textContent = 'แปลทั้งประโยค';
 }
-$('#net').onclick = async () => { const text = $('#in').value.trim(); if (!text) return $('#in').focus(); await run(); clearTimeout(tmNet); await goNet(text); };
+$('#net').onclick = async () => { const text = $('#in').value.trim(); if (!text) return $('#in').focus(); await run(); clearTimeout(tmNet); if (!/\n/.test(text)) await goNet(text); };
 let tm; $('#in').addEventListener('input', () => { clearTimeout(tm); $('#clr').hidden = !$('#in').value; tm = setTimeout(run, 300); });
 $('#clr').onclick = () => { $('#in').value = ''; $('#ocr').replaceChildren(); run(); $('#in').focus(); };
 $('#from').onchange = e => { const o = from; setLang(e.target.value, to === e.target.value ? o : to); run(); };
@@ -222,44 +239,71 @@ $('#to').onchange = e => { const o = to; from === e.target.value ? setLang(o, e.
 $('#swap').onclick = () => { const t = $('.res')?.textContent; setLang(to, from); if (t && $('#in').value.trim()) $('#in').value = t; run(); };
 
 // ---- อ่านข้อความจากรูป ----
-const OCR = { th: 'tha', zh: 'chi_sim', ja: 'jpn', en: 'eng', ko: 'kor' }; let worker, wl;
+// อ่านพร้อมภาษาไทยเสมอ จะได้แยกตัวไทยในรูปออก ไม่อ่านเป็นตัวอังกฤษมั่วๆ
+const OCR = { th: 'tha', zh: 'chi_sim', ja: 'jpn', en: 'eng', ko: 'kor' }, SCRIPT = { th: /[\u0E00-\u0E7F]/, zh: /[\u3400-\u9FFF]/, ja: /[\u3040-\u30FF\u3400-\u9FFF]/, en: /[A-Za-z]/, ko: /[\uAC00-\uD7A3]/ };
+let worker, wl;
 $('#cam').onclick = () => $('#file').click();
 $('#file').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (from === 'th') setLang(to, 'th');
-  const url = URL.createObjectURL(f), img = el('img', { src: url, alt: 'รูปที่เลือก' });
-  const lab = el('label', { className: 'note', textContent: 'ภาษาในรูป ' }), s = el('select'); opts(s); s.value = from; lab.append(s);
-  const st = el('p', { className: 'note' }), bar = el('progress', { max: 1, value: 0 });
-  $('#ocr').replaceChildren(img, lab, st, bar); $('#in').value = ''; $('#out').replaceChildren(); $('#clr').hidden = false;
+  const url = URL.createObjectURL(f), img = el('img', { src: url, alt: 'รูปที่เลือก', draggable: false }), sel = el('div', { className: 'sel', hidden: true }), pic = el('div', { className: 'pic' }, img, sel);
+  const s = el('select', { ariaLabel: 'ภาษาในรูป' }); opts(s); s.value = from;
+  const crop = el('button', { className: 'btn', textContent: 'เลือกเฉพาะส่วน' }), st = el('p', { className: 'note' }), bar = el('progress', { max: 1, value: 0 });
+  $('#ocr').replaceChildren(pic, el('div', { className: 'two' }, el('label', { className: 'note' }, 'ภาษาในรูป', s), crop), st, bar);
+  $('#in').value = ''; $('#out').replaceChildren(); $('#clr').hidden = false;
+  let area = null, busy = false, again = false;
   const go = async () => {
-    setLang(s.value, to === s.value ? 'th' : to); s.disabled = true; bar.hidden = false; st.textContent = 'กำลังอ่านตัวหนังสือในรูป…';
-    try { const t = await read(img, from, p => (bar.value = p)); $('#in').value = t; st.textContent = t ? 'ถ้าอ่านผิด แก้ในช่องข้อความด้านบนได้' : 'อ่านไม่เจอตัวหนังสือ ลองถ่ายให้ใกล้และตรงขึ้น หรือเปลี่ยนภาษาในรูป'; run(); }
-    catch (err) { console.error(err); st.textContent = 'เปิดตัวอ่านรูปไม่ได้ ต่อเน็ตแล้วกด "เก็บไว้ใช้ออฟไลน์" ก่อนนะ'; }
-    bar.hidden = true; s.disabled = false;
+    if (busy) { again = true; return; } busy = true;
+    setLang(s.value, to === s.value ? 'th' : to); bar.hidden = false; bar.value = 0; st.textContent = 'กำลังอ่านตัวหนังสือในรูป…';
+    try { const t = await read(img, from, p => (bar.value = p), area); $('#in').value = t;
+      st.textContent = t ? 'อ่านผิดตรงไหน แก้ในช่องข้อความด้านบนได้' : 'ไม่เจอตัวหนังสือที่อ่านชัด ลองกด "เลือกเฉพาะส่วน" แล้วลากกรอบ ถ่ายให้ใกล้และตรงขึ้น หรือเปลี่ยนภาษาในรูป'; run(); }
+    catch (err) { console.error(err); st.textContent = 'เปิดตัวอ่านรูปไม่ได้ ต่อเน็ตแล้วโหลดคลังคำให้ครบก่อนนะ'; }
+    bar.hidden = true; busy = false; if (again) { again = false; go(); }
   };
-  s.onchange = go; try { await img.decode(); } catch { st.textContent = 'เปิดรูปนี้ไม่ได้ ลองรูปอื่น'; bar.hidden = true; return; } go();
+  s.onchange = go;
+  // ลากกรอบเลือกส่วนของรูป
+  let on = false, a = null;
+  const mode = v => { on = v; pic.classList.toggle('on', v); crop.textContent = v ? 'ลากนิ้วครอบข้อความ' : area ? 'อ่านทั้งรูป' : 'เลือกเฉพาะส่วน'; };
+  crop.onclick = () => { if (on) return mode(false); if (area) { area = null; sel.hidden = true; mode(false); return go(); } mode(true); };
+  const at = ev => { const b = img.getBoundingClientRect(); return [Math.max(0, Math.min(1, (ev.clientX - b.left) / b.width)), Math.max(0, Math.min(1, (ev.clientY - b.top) / b.height))]; };
+  const box = p => [Math.min(a[0], p[0]), Math.min(a[1], p[1]), Math.abs(a[0] - p[0]), Math.abs(a[1] - p[1])];
+  pic.onpointerdown = ev => { if (!on) return; ev.preventDefault(); a = at(ev); try { pic.setPointerCapture(ev.pointerId); } catch {} };
+  pic.onpointermove = ev => { if (!on || !a) return; const q = box(at(ev)).map(v => v * 100 + '%'); sel.hidden = false; [sel.style.left, sel.style.top, sel.style.width, sel.style.height] = q; };
+  pic.onpointerup = ev => { if (!on || !a) return; const q = box(at(ev)); a = null; if (q[2] < .04 || q[3] < .015) { sel.hidden = true; return; } area = q; mode(false); go(); };
+  pic.onpointercancel = () => (a = null);
+  try { await img.decode(); } catch { st.textContent = 'เปิดรูปนี้ไม่ได้ ลองรูปอื่น'; bar.hidden = true; return; } go();
 };
-async function read(img, l, onp) {
+async function read(img, l, onp, area) {
   if (!window.Tesseract) await new Promise((ok, no) => document.head.append(el('script', { src: 'vendor/tesseract.min.js', onload: ok, onerror: no })));
-  const at = p => new URL(p, location.href).href;
+  await N.needFor(l, 'th');
+  const at = p => new URL(p, location.href).href, langs = l === 'th' ? 'tha' : OCR[l] + '+tha';
   if (wl !== l) { await worker?.terminate(); wl = null;
-    worker = await Tesseract.createWorker(OCR[l], 1, { workerPath: at('vendor/worker.min.js'), corePath: at('vendor/tesseract-core-simd-lstm.wasm.js'), langPath: at('lang').replace(/\/$/, ''), workerBlobURL: false, cacheMethod: 'none', logger: m => m.status === 'recognizing text' && window.__p?.(m.progress) });
-    await worker.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' }); wl = l; }
+    worker = await Tesseract.createWorker(langs, 1, { workerPath: at('vendor/worker.min.js'), corePath: at('vendor/tesseract-core-simd-lstm.wasm.js'), langPath: at('lang').replace(/\/$/, ''), workerBlobURL: false, cacheMethod: 'none', logger: m => m.status === 'recognizing text' && window.__p?.(m.progress) }); wl = l; }
   window.__p = onp;
-  const w = img.naturalWidth, h = img.naturalHeight, k = Math.min(Math.max(1, 1000 / Math.max(w, h)), 1800 / Math.max(w, h));
-  const c = el('canvas', { width: Math.round(w * k), height: Math.round(h * k) }), g = c.getContext('2d', { willReadFrequently: true });
-  g.drawImage(img, 0, 0, c.width, c.height);
-  // แปลงเป็นขาวดำ ยืดคอนทราสต์ และกลับสีถ้าพื้นหลังเข้ม
-  const d = g.getImageData(0, 0, c.width, c.height), p = d.data, hist = new Uint32Array(256);
-  for (let i = 0; i < p.length; i += 4) { const y = (p[i] * 77 + p[i + 1] * 150 + p[i + 2] * 29) >> 8; p[i] = y; hist[y]++; }
-  const n = p.length / 4; let lo = 0, hi = 255, a = 0, med = 0, q = 0;
-  while ((a += hist[lo]) < n * .02) lo++; a = 0; while ((a += hist[hi]) < n * .02) hi--; while ((q += hist[med]) < n / 2) med++;
-  const inv = med < (lo + hi) / 2, sc = 255 / Math.max(1, hi - lo);
-  for (let i = 0; i < p.length; i += 4) { let y = Math.max(0, Math.min(255, (p[i] - lo) * sc)); if (inv) y = 255 - y; p[i] = p[i + 1] = p[i + 2] = y; }
-  g.putImageData(d, 0, 0);
-  const { data } = await worker.recognize(c);
-  let t = data.text.replace(/[|_~]+/g, ' ');
-  if (l === 'zh' || l === 'ja') t = t.replace(/(?<=[\u3000-\u9FFF\uFF00-\uFFEF])[ \t]+(?=[\u3000-\u9FFF\uFF00-\uFFEF])/g, '');
-  return t.split('\n').map(x => x.trim()).filter(x => /[\p{L}\p{N}]/u.test(x)).join('\n');
+  const W = img.naturalWidth, H = img.naturalHeight, [ax, ay, aw, ah] = area || [0, 0, 1, 1], w = W * aw, h = H * ah, k = Math.min(Math.max(1, 1000 / Math.max(w, h)), 2200 / Math.max(w, h));
+  const c = el('canvas', { width: Math.round(w * k), height: Math.round(h * k) }); c.getContext('2d').drawImage(img, W * ax, H * ay, w, h, 0, 0, c.width, c.height);
+  // โหมด 3 หาข้อความในรูปถ่ายเอง ถ้าไม่เจอ (ป้ายสั้นๆ) ลองโหมด 6 ที่ถือว่าทั้งรูปคือข้อความ
+  for (const psm of area ? ['6', '3'] : ['3', '6']) {
+    await worker.setParameters({ tessedit_pageseg_mode: psm, preserve_interword_spaces: '0' });
+    const { data } = await worker.recognize(c, {}, { blocks: true, text: false }), t = clean(data, l);
+    if (t) return t;
+  }
+  return '';
+}
+function clean(data, l) {
+  const out = [], cjk = l === 'zh' || l === 'ja', mine = SCRIPT[l];
+  for (const b of data.blocks || []) for (const p of b.paragraphs) for (const ln of p.lines) {
+    // เก็บเฉพาะคำที่เป็นภาษานั้นและอ่านได้มั่นใจพอ
+    const ws = ln.words.filter(x => { const t = x.text; if (l !== 'th' && SCRIPT.th.test(t)) return false; if (/^[\d.,:%/-]+$/.test(t)) return x.confidence > 80; if (!mine.test(t)) return false; return x.confidence > (l === 'en' ? 70 : 35); });
+    const core = ws.filter(x => mine.test(x.text)); if (!core.length) continue;
+    const conf = core.reduce((q, x) => q + x.confidence, 0) / core.length, all = core.map(x => x.text).join('');
+    if (conf < (l === 'en' ? 78 : 55)) continue;
+    if (l === 'en' && !core.some(x => { const t = x.text.replace(/[^A-Za-z']/g, ''); return t.length > 2 && (x.confidence > 88 || N.findKey(t, 'en')); })) continue;
+    if (l !== 'en' && all.length < 2 && conf < 80) continue;
+    // เกาหลี: ตัวอ่านแยกเป็นพยางค์ เว้นวรรคเฉพาะที่ห่างกันจริง
+    const gap = (a, b) => l !== 'ko' || !a.bbox || b.bbox.x0 - a.bbox.x1 > (ln.bbox.y1 - ln.bbox.y0) * .18 ? ' ' : '';
+    const t = ws.reduce((q, x, i) => q + (i && !cjk && l !== 'th' ? gap(ws[i - 1], x) : '') + x.text, '').replace(/\s*[(\[{]\s*$/, '').replace(/([.!?])\s+[.,]$/, '$1').trim(); if (t) out.push(t);
+  }
+  return out.join('\n');
 }
 
 // ---- ประโยคจำเป็น / ที่บันทึก ----
