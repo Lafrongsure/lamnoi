@@ -155,3 +155,10 @@ mark{border:0;color:var(--g);font-weight:600}
 .stk-t{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
 .stk-t button{min-width:48px;height:48px;font-size:25px;border:1px solid var(--line);border-radius:6px;background:var(--card)}
 .stk-t .on{border-color:var(--g);background:var(--tint)}
+
+/* ระดับความสุภาพ */
+.lv{display:grid;grid-template-columns:1fr 44px;column-gap:8px;border-top:1px solid var(--line);padding:10px 0 4px}
+.lv .k{margin:0;grid-column:1;font-size:14.5px;color:var(--sub)}.lv .k b{color:var(--ink);background:var(--tint);border-radius:4px;padding:2px 8px;margin-right:4px}
+.lv .row{border:0;padding:4px 0 6px;grid-column:1}.lv .say{grid-column:2;grid-row:1/3;align-self:center}
+.lv3 .k b{background:#c8321f;color:#fff}
+.soft{margin-top:14px;padding:12px 14px;border-radius:8px;background:var(--tint)}.soft p{margin:0}.soft .row{border:0;padding:6px 0 0}

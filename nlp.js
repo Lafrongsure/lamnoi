@@ -1,6 +1,7 @@
 import { pattern, EXTRA, POST, PRE } from './pattern.js';
-import { WORDS, KEYS, saying } from './words.js';
-export { saying };
+import { WORDS, KEYS, saying as say0 } from './words.js';
+import { levels, KEYS as LKEYS } from './levels.js';
+export const saying = (t, to) => levels(t, to)?.main || say0(t, to);
 import { sound, nearest, dist, fixEdges, EDGE } from './typo.js';
 import { thaiPinyin, thaiKana, thaiHangul, thaiIPA } from './thairead.js';
 // ตัวตัดคำ + เปิดพจนานุกรม ทำงานในเครื่องทั้งหมด ไม่ต้องใช้เน็ต
@@ -278,7 +279,7 @@ export function correct(text, l) {
   let t = text.trim().replace(/\s+/g, ' '), c; do { c = t; t = t.replace(POST, ''); } while (c !== t && t); if (!t) return text;
   const orig = t;
   // ทั้งประโยคใกล้กับประโยคจำเป็น (ประโยคแพ้/ปฏิเสธ ต้องเสียงตรงกันเท่านั้น ห้ามเดา)
-  phr ||= [...D.phrases.map(p => [p[1], sound(norm(p[1]))]), ...KEYS.map(k => [k, sound(k)])];
+  phr ||= [...D.phrases.map(p => [p[1], sound(norm(p[1]))]), ...[...new Set([...KEYS, ...LKEYS])].map(k => [k, sound(k)])];
   const no = /แพ|ไม่|ห้าม|อย่า/.test(t), hit = nearest(norm(text), phr, no) || nearest(norm(t), phr, no); if (hit) return hit;
   t = fixEdges(t.replace(/ /g, ''));
   const pre = t.match(PRE)?.[0] || '', body = t.slice(pre.length);

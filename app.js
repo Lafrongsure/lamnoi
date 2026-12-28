@@ -1,5 +1,6 @@
 import { dist } from './typo.js';
 import { strokes, FILES as STROKES } from './strokes.js';
+import { levels, softer, LEVEL } from './levels.js';
 import * as N from './nlp.js';
 import { place, open as openInstall } from './install.js';
 const $ = s => document.querySelector(s);
@@ -61,8 +62,14 @@ function phraseSheet(p, l) {
 }
 const closer = back => el('div', { className: 'x-row' }, back ? el('button', { textContent: '‹ ย้อนกลับ', onclick: back }) : el('span'), el('button', { textContent: 'ปิด', onclick: () => $('#word').close() }));
 
+// ระดับความสุภาพ: แบบเดียวกันสำหรับคนละกลุ่ม แตะเพื่อเปิดดูใหญ่ๆ และฟังเสียง
+const levelBox = (lv, l, src) => el('section', { className: 'lvl' }, el('h2', { textContent: 'เลือกตามคนที่คุยด้วย' }), lv.tip && el('p', { className: 'note', textContent: lv.tip }),
+  el('div', {}, lv.rows.map(([i, t]) => { const rd = N.readLine(t, l); return el('div', { className: 'lv lv' + i }, el('p', { className: 'k' }, el('b', { textContent: LEVEL[i][0] }), ' ' + LEVEL[i][1]), sayBtn(t, l),
+    el('button', { className: 'row', onclick: () => enlarge(t, l, src) }, el('span', { className: 'f', lang: l, textContent: t }), rd && rd !== t && el('span', { className: 'r', textContent: rd }), tha(t, l))); })));
+const softBox = (k, l) => { const s = softer(k, l); return s && el('div', { className: 'soft' }, el('p', { textContent: s.note }), s.say && el('button', { className: 'row', onclick: () => show($('#word'), closer(), resultCard(s.say, l, N.readLine(s.say, l), LANG[l], '')) }, el('span', { className: 'f', lang: l, textContent: s.say }), tha(s.say, l))); };
+
 function wordsBlock(text, a, b) {
-  const segs = N.segment(text, a, b).filter(s => /\p{L}/u.test(s.t));
+  const segs = N.segment(text, a, b).filter(s => /\p{L}/u.test(s.t) && !/^(ครับ|ค่ะ|คะ|จ้า|จ้ะ)$/.test(s.t));
   return el('div', {}, el('h2', { textContent: 'แตะคำเพื่อดูความหมายและตัวอย่าง' }), el('div', { className: 'words' }, segs.map(s => {
     const g = N.gloss(s.k, a, b, s.t).slice(0, 1).join(''), rd = N.readLine(s.t, a);
     return el('button', { className: 'w' + (s.k ? '' : ' x'), disabled: !s.k, onclick: () => word(s.k, a, s.t) },
@@ -103,7 +110,7 @@ function entry(k, l, surface, again) {
       e[1].length ? el('ol', { className: 'mean' }, e[1].map(s => el('li', {}, s[1] + ' ', el('i', { textContent: POS[s[0]] || '' })))) : el('p', { className: 'note', textContent: 'ยังไม่มีความหมายภาษาไทย' }),
       en && el('p', { className: 'note', lang: 'en', textContent: en }),
       el('div', { className: 'tools' }, el('button', { textContent: 'โชว์ตัวใหญ่', onclick: () => enlarge(k, l, m) }), star({ t: k, l, r: rd, m, w: 1 })))),
-    strokes(k, l),
+    softBox(k, l) || softBox(surface, l), strokes(k, l),
     exBox, cpBox, chBox);
   fill(); return root;
 
@@ -187,8 +194,10 @@ async function run() {
     }
     if (from !== 'th') kids.push(el('button', { className: 'btn', style: 'margin-top:12px', textContent: 'ดูความหมายเต็มและประโยคตัวอย่าง', onclick: () => word(key, from, text) }));
   }
+  const lv = say1 ? levels(text, to) : null;
   const local = !kids.length && !key ? N.offline(text, from, to) : null;
-  if (local) kids.push(resultCard(local, to, N.readLine(local, to), `${LANG[to]} · แปลในเครื่อง`, text));
+  if (local) kids.push(resultCard(local, to, N.readLine(local, to), `${LANG[to]} · ${lv ? LEVEL[1].join(' · ') : 'แปลในเครื่อง'}`, text));
+  if (lv && lv.rows.length > 1) kids.push(levelBox(lv, to, text));
   const sure = kids.length > 0 || !!key;
   if (!key || ph.length && !kids.length) kids.push(wordsBlock(text, from, to));
   if (ph.length) kids.push(el('h2', { textContent: 'ประโยคใกล้เคียงที่เตรียมไว้' }), el('div', {}, ph.map(x => phraseRow(x[1], to, from))));

@@ -126,10 +126,12 @@ const SAY = parse(`
 รีบ/กำลังรีบ|I'm in a hurry.|我赶时间。|急いでいます。|급해요.
 ไปกันเถอะ/ไปกัน|Let's go.|我们走吧。|行きましょう。|가요.
 `);
-const PRE = /^(?:ตอนนี้|วันนี้)?(?:ฉัน|ผม|หนู|ดิฉัน|เรา|เค้า)?(?:รู้สึก)?/, POST = /(?:นะ)?(?:ครับผม|ครับ|คับ|ค่ะ|คะ|จ้า|จ้ะ|นะ|อ่ะ|อะ|อ่า|น่ะ|ง่ะ|เนอะ|มาก|ๆ|จัง|เลย|\?|\.|!)+$/;
+const PRE = /^(?:ตอนนี้|วันนี้|อันนี้|จานนี้|มัน)?(?:ฉัน|ผม|หนู|ดิฉัน|เรา|เค้า)?(?:รู้สึก)?/, POST = /(?:นะ)?(?:ครับผม|ครับ|คับ|ค่ะ|คะ|จ้า|จ้ะ|นะ|อ่ะ|อะ|อ่า|น่ะ|ง่ะ|เนอะ|มาก|ๆ|จัง|เลย|\?|\.|!)+$/;
 export const KEYS = Object.keys(SAY);
-export function saying(text, to) { // null ถ้าไม่ใช่ประโยคในรายการ
+// หาในตารางโดยตัด ฉัน/ผม ครับ/ค่ะ มาก จัง ออกทีละชั้น
+export function strip(text, table) {
   let t = text.replace(/[\s\u200b]+/g, ''), c;
-  for (;;) { const x = Object.hasOwn(SAY, t) ? SAY[t] : null; if (x) return x[to] || null; c = t; t = t.replace(POST, ''); if (t === c) break; }
-  t = t.replace(PRE, ''); return Object.hasOwn(SAY, t) ? SAY[t][to] || null : null;
+  for (;;) { if (Object.hasOwn(table, t)) return table[t]; c = t; t = t.replace(POST, ''); if (t === c) break; }
+  t = t.replace(PRE, ''); return Object.hasOwn(table, t) ? table[t] : null;
 }
+export const saying = (text, to) => strip(text, SAY)?.[to] || null; // null ถ้าไม่ใช่ประโยคในรายการ
