@@ -202,6 +202,7 @@ async function lines(text, my) {
     try { const x = await online(t, a, z); mt[mtKey(t, a, z)] = x; store.set('mt', mt); m.textContent = x; } catch (e) { m.textContent = old; if (e.message === 'quota') { if (my === seq) $('#full')?.replaceChildren(el('p', { className: 'note', textContent: 'โควตาแปลฟรีของวันนี้เต็มแล้ว แตะแต่ละบรรทัดเพื่อดูทีละคำได้' })); return; } }
   }
 }
+$('#net').hidden = store.get('auto', true); // แปลเองอยู่แล้ว ไม่ต้องมีปุ่ม
 let auto = store.get('auto', true), tmNet; const mt = store.get('mt', {}), mtKey = (t, a, b) => `${a}>${b}:${t}`;
 const MT = { th: 'th', zh: 'zh-CN', ja: 'ja', en: 'en', ko: 'ko' };
 async function online(text, a, b) { // MyMemory: ฟรี ไม่ต้องใช้คีย์ จำกัด ~500 ไบต์ต่อครั้ง
@@ -220,7 +221,7 @@ async function full(text, t, a, z, why) {
   if (t) await N.needFor(z, 'th').catch(() => {});
   const g = `https://translate.google.com/?sl=${MT[a]}&tl=${MT[z]}&op=translate&text=${encodeURIComponent(text)}`;
   const box = t ? resultCard(t, z, N.data[z] ? N.readLine(t, z) : '', `${LANG[z]} · แปลผ่านเน็ต`, text)
-    : el('div', {}, el('p', { className: 'note', textContent: why === 'offline' ? 'ประโยคนี้ต้องใช้เน็ตแปล ตอนนี้ดูความหมายทีละคำก่อน หรือคัดลอกไปวางในแอป "แปลภาษา" ของ iPhone' : why === 'quota' ? 'โควตาแปลฟรีของวันนี้เต็มแล้ว ดูทีละคำด้านล่าง หรือ' : 'ตัวแปลออนไลน์ไม่ตอบ ดูทีละคำด้านล่าง หรือ' }), why !== 'offline' && el('a', { className: 'btn link', href: g, target: '_blank', rel: 'noopener', textContent: 'เปิดประโยคนี้ใน Google Translate' }));
+    : el('div', {}, el('p', { className: 'note', textContent: why === 'offline' ? 'ประโยคนี้ต้องใช้เน็ตแปล ตอนนี้ดูความหมายทีละคำก่อน หรือคัดลอกไปวางในแอป "แปลภาษา" ของ iPhone' : why === 'quota' ? 'โควตาแปลฟรีของวันนี้เต็มแล้ว ดูทีละคำด้านล่าง หรือ' : 'ตัวแปลออนไลน์ไม่ตอบ ดูทีละคำด้านล่าง หรือ' }), why !== 'offline' && el('a', { className: 'btn link', href: g, target: '_blank', rel: 'noopener', textContent: 'เปิดประโยคนี้ใน Google Translate' }), why !== 'quota' && el('button', { className: 'btn', style: 'margin-left:8px', textContent: 'ลองแปลอีกครั้ง', onclick: () => goNet(text) }));
   if ($('#full') && $('#in').value.trim() === text) { $('#full').replaceChildren(box); if (t) speakBack(t, z); else voice = false; }
 }
 async function goNet(text) {
@@ -256,18 +257,21 @@ const prime = () => new Promise(ok => {
   setTimeout(ok, isIOS ? 700 : 0);
 });
 mic.onclick = async () => {
-  if (rec) { rec.quit = true; rec = null; tell(''); return; } // เลิกฟัง: ปล่อยให้จบเอง ไม่ตัดกลางคัน
+  if (rec) return rec.done(); // แตะ "หยุด": ใช้ข้อความที่ได้ยินแล้วแปลเลย
   if (!SR || deaf || store.get('nosr', 0) > Date.now()) return keyboardMic();
   const me = rec = new SR(), l = from; let got = '', err = '', dog;
   me.lang = VOICE[l]; me.interimResults = true; me.continuous = false; me.maxAlternatives = 1;
   $('#ocr').replaceChildren(); $('#in').value = ''; run(); tell('รอสักครู่…', true);
   const watch = () => { clearTimeout(dog); dog = setTimeout(() => { if (rec !== me) return; rec = null; me.quit = true; if (got.trim()) return finish(); deaf = true; keyboardMic(); }, 9000); };
+  let quiet;
+  // เลิกฟังแล้วแปลสิ่งที่ได้ยิน (iPhone ห้ามสั่ง stop เพราะบั๊กด้านบน ปล่อยให้จบเอง)
+  me.done = () => { clearTimeout(dog); clearTimeout(quiet); me.quit = true; if (rec === me) rec = null; if (!isIOS) try { me.stop(); } catch {} got.trim() ? finish() : tell(''); };
   const finish = () => { tell(''); $('#in').value = got.trim(); voice = true; run(); };
   me.onstart = () => { if (!me.quit) tell(`กำลังฟังภาษา${LANG[l]} พูดได้เลย ${EX[l]}`, true); watch(); };
-  me.onresult = e => { if (me.quit) return; watch(); got = [...e.results].map(x => x[0].transcript).join(''); $('#in').value = got; $('#clr').hidden = false; };
+  me.onresult = e => { if (me.quit) return; watch(); got = [...e.results].map(x => x[0].transcript).join(''); $('#in').value = got; $('#clr').hidden = false; clearTimeout(quiet); quiet = setTimeout(() => rec === me && got.trim() && me.done(), isIOS ? 2500 : 1800); }; // เงียบไปสักพัก = พูดจบ
   me.onerror = e => (err = e.error);
   me.onend = () => {
-    clearTimeout(dog); if (me.quit || rec !== me) return; rec = null;
+    clearTimeout(dog); clearTimeout(quiet); if (me.quit || rec !== me) return; rec = null;
     if (got.trim()) return finish();
     if (err === 'not-allowed') tell('แอปยังใช้ไมค์ไม่ได้ ไปที่ตั้งค่าของเครื่อง แล้วอนุญาตไมโครโฟน หรือแตะไมค์บนแป้นพิมพ์แทน');
     else if (err === 'service-not-allowed' || err === 'language-not-supported' || err === 'audio-capture') { store.set('nosr', Date.now() + 7 * 864e5); keyboardMic(); }
@@ -396,7 +400,7 @@ function about(msg) {
     el('p', { textContent: 'ปุ่ม "พูด" ใช้ระบบฟังเสียงของเครื่อง ซึ่งอาจส่งเสียงไปแปลงเป็นข้อความที่ Apple หรือ Google' }),
     el('p', { textContent: 'ไม่มีเน็ต: ใช้ประโยคจำเป็น ค้นคำ ดูตัวอย่าง อ่านรูป และแปลทีละคำได้' }),
     el('p', { textContent: 'มีเน็ต: ประโยคที่แปลในเครื่องไม่ได้จะถูกส่งไปแปลที่ MyMemory เองหลังหยุดพิมพ์ จึงไม่ควรใส่ข้อมูลส่วนตัว' }),
-    el('button', { className: 'btn', textContent: auto ? 'ปิดการแปลผ่านเน็ตอัตโนมัติ' : 'เปิดการแปลผ่านเน็ตอัตโนมัติ', onclick: () => { auto = !auto; store.set('auto', auto); $('#info').close(); run(); } }), ' ',
+    el('button', { className: 'btn', textContent: auto ? 'ปิดการแปลผ่านเน็ตอัตโนมัติ' : 'เปิดการแปลผ่านเน็ตอัตโนมัติ', onclick: () => { auto = !auto; store.set('auto', auto); $('#net').hidden = auto; $('#info').close(); run(); } }), ' ',
     el('button', { className: 'btn', textContent: showTh ? 'ซ่อนคำอ่านไทย' : 'แสดงคำอ่านไทย', onclick: () => { showTh = !showTh; store.set('thread', showTh); $('#info').close(); run(); renderPh(); } }),
     el('p', { className: 'note', textContent: 'คำอ่านไทยเป็นเสียงใกล้เคียง กดฟังเสียงประกอบจะแม่นกว่า' }),
     el('p', { className: 'note', textContent: 'คำศัพท์: Langle, Wiktionary, CC-CEDICT, JMdict/EDRDG, WordNet (CC BY-SA 4.0) · ส่วนประกอบตัวอักษร: Make Me a Hanzi (LGPL) ความหมายไทยบางส่วนเขียนด้วย AI อาจมีผิด · ประโยคตัวอย่าง: Tatoeba (CC BY 2.0 FR) · อ่านรูป: Tesseract' }));

@@ -30,7 +30,15 @@ let merged = false;
 function mergeKo() { if (merged || !D.thko || !D.th) return; merged = true; for (const [k, v] of Object.entries(D.thko)) { if (!has(D.th, k)) D.th[k] = [60000, {}]; D.th[k][1].ko = v; } addExtra(); }
 function addExtra() { if (!D.th) return; for (const [k, v] of Object.entries(EXTRA)) { const o = (D.th[k] ||= [9000, {}])[1]; for (const [l, w] of Object.entries(v)) { const c = l === 'en' ? w.replace(/^(the|an?) /, '') : w; o[l] = [c, ...(o[l] || []).filter(x => x !== c)].slice(0, 6); } } }
 // แปลประโยคไทยรูปแบบที่ใช้บ่อย ไม่ต้องใช้เน็ต
-export const offline = (t, a, b) => a === 'th' ? pattern(t, b, (x, l) => { const w = has(D.th, x) && D.th[x][1][l]?.[0], k = w && findKey(w, l); return k && D[l][k][1][0]?.[0] === 'noun' ? w : undefined; }) : null; // เติมเฉพาะคำนาม
+const offline1 = (t, b) => pattern(t, b, (x, l) => { const w = has(D.th, x) && D.th[x][1][l]?.[0], k = w && findKey(w, l); return k && D[l][k][1][0]?.[0] === 'noun' ? w : undefined; }); // เติมเฉพาะคำนาม
+export function offline(t, a, b) {
+  if (a !== 'th') return null;
+  // "สวัสดี + ประโยค" / "ขอโทษ + ประโยค": แปลแยกแล้วต่อกัน
+  const m = t.trim().match(/^(สวัสดี(?:ตอนเช้า|ตอนบ่าย|ตอนเย็น)?|ขอโทษ|อรุณสวัสดิ์)(?:ครับ|คับ|ค่ะ|คะ|จ้า|นะครับ|นะคะ)?[\s,]*(.+)$/);
+  const one = x => { const p = matchPhrases(x, 'th')[0]; return p?.[0] === 1 ? p[1][COL[b]] : offline1(x, b); };
+  if (m) { const rest = one(m[2]), h = D.phrases.find(p => p[1] === (m[1] === 'ขอโทษ' ? 'ขอโทษนะคะ รบกวนหน่อย' : m[1])); if (rest && h) return h[COL[b]] + (b === 'zh' || b === 'ja' ? '' : ' ') + rest; }
+  return offline1(t, b);
+}
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
 export function detect(t, hint) {

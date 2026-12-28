@@ -19,6 +19,16 @@ const ic = n => `<svg class="ic" viewBox="0 0 24 24" width="26" height="26" fill
 const step = (...rows) => `<ol class="steps">${rows.map(r => `<li><div>${r}</div></li>`).join('')}</ol>`;
 const opened = '<img src="icon-192.png" alt="" width="34" height="34"> เปิดจากไอคอนนี้บนหน้าจอโฮม';
 
+// Safari ย้ายปุ่มแชร์ทุกรุ่น: วาดแถบล่างของรุ่นนั้น แล้ววงปุ่มที่ต้องกด
+const ver = +(ua.match(/Version\/(\d+)/) || [])[1] || 0, safari = ios && ver && !/CriOS|FxiOS|EdgiOS|GSA/.test(ua);
+const bar = (l, r, hit) => `<span class="bar" aria-hidden="true"><i>‹</i><span>${l ? `<em class="${hit === 'l' ? 'hit' : ''}">${ic(l)}</em>` : ''}<b>github.io</b><u>↻</u></span><i class="${hit === 'r' ? 'hit' : ''}">${r}</i></span>`;
+const tabs = '<svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>';
+const iosSteps = () => {
+  const add = `เลื่อนลง กด <b>เพิ่มไปยังหน้าจอโฮม</b> ${ic('add')}`, share = `กด <b>แชร์</b> ${ic('share')}`;
+  if (safari && ver >= 27) return step(`กดปุ่มนี้ <b>ล่างสุดของจอ</b>${bar('menu', tabs, 'l')}`, share, add, opened) + '<p class="note">ถ้าแถบล่างไม่เหมือนรูป หาปุ่ม ' + ic('share') + ' แล้วกดได้เลย</p>';
+  if (safari && ver === 26) return step(`กดปุ่มนี้ <b>ล่างสุดของจอ</b>${bar('menu', ic('dots'), 'r')}`, share, add, opened) + '<p class="note">ถ้าแถบล่างไม่เหมือนรูป หาปุ่ม ' + ic('share') + ' แล้วกดได้เลย</p>';
+  return step(`กดปุ่มแชร์ ${ic('share')}<small>${safari ? 'อยู่ตรงกลางล่างของจอ' : 'อยู่ข้างช่องลิงก์'}</small>`, add, opened);
+};
 // dl(onProgress) = ฟังก์ชันโหลดคลังคำจาก app.js
 export function open(dlg, dl) {
   const head = (t, s) => `<img class="logo" src="icon-192.png" alt="" width="84" height="84"><h1>${t}</h1><p class="note">${s}</p>`;
@@ -30,7 +40,7 @@ export function open(dlg, dl) {
     line: () => head('ติดตั้งล่ามน้อย', sub) +
       (stuck ? step(`กด ${ic('vdots')} มุมขวาล่างของ LINE`, `เลือก <b>เปิดในเบราว์เซอร์อื่น</b>`) : `<button class="btn main wide" data-a="ext">ติดตั้งแอป</button><p class="note">จะเปิดใน ${browser} เพราะติดตั้งจากใน LINE ไม่ได้<br>ถ้าไม่เปิดให้ กด ${ic('vdots')} มุมขวาล่าง แล้วเลือกเปิดในเบราว์เซอร์อื่น</p>`) + skip('ใช้ใน LINE ไปก่อน'),
     inapp: () => head('ติดตั้งล่ามน้อย', sub) + step(`กด ${ic('dots')} มุมจอ`, `เลือก <b>เปิดใน ${browser}</b> หรือ <b>เปิดในเบราว์เซอร์</b>`) + `<button class="btn wide" data-a="copy">คัดลอกลิงก์ไปเปิดเอง</button>` + skip('ใช้ตรงนี้ไปก่อน'),
-    ios: () => head('ติดตั้งล่ามน้อย', sub) + step(`กดปุ่มแชร์ ${ic('share')}<small>ไม่เห็น? กด ${ic('dots')} หรือ ${ic('menu')} ข้างช่องลิงก์ก่อน</small>`, `เลื่อนลง กด <b>เพิ่มไปยังหน้าจอโฮม</b> ${ic('add')}`, opened) + '<p class="note">ไม่ต้องใช้ App Store และไม่เสียเงิน</p>' + skip('ใช้บนเว็บไปก่อน'),
+    ios: () => head('ติดตั้งล่ามน้อย', sub) + iosSteps() + '<p class="note">ไม่ต้องใช้ App Store และไม่เสียเงิน</p>' + skip('ใช้บนเว็บไปก่อน'),
     android: () => head('ติดตั้งล่ามน้อย', sub) + (prompt ? '<button class="btn main wide" data-a="install">ติดตั้งแอป</button>' : step(`กด ${ic('vdots')} มุมขวาบน`, `เลือก <b>ติดตั้งแอป</b> หรือ <b>เพิ่มลงในหน้าจอหลัก</b>`, opened)) + '<p class="note">ไม่ต้องใช้ Play Store และไม่เสียเงิน</p>' + skip('ใช้บนเว็บไปก่อน'),
     app: () => head('อีกขั้นเดียว', 'โหลดคลังคำเก็บไว้ในเครื่อง จะได้ใช้ตอนไม่มีเน็ต') + '<button class="btn main wide" data-a="dl">โหลดคลังคำ (ประมาณ 30 MB)</button><p class="note" data-s>ต่อ Wi-Fi ไว้จะดีที่สุด</p><progress max="1" value="0" hidden></progress>' + skip('ไว้ทีหลัง'),
   };
@@ -52,5 +62,5 @@ export function open(dlg, dl) {
       else { b.disabled = false; b.textContent = 'โหลดต่อ'; sk.hidden = false; s.textContent = 'โหลดไม่ครบ เช็กเน็ตแล้วกดโหลดต่อ ส่วนที่โหลดแล้วไม่ต้องโหลดใหม่'; }
     }
   };
-  draw(); if (!dlg.open) { dlg.showModal(); dlg.tabIndex = -1; dlg.focus(); } return true;
+  draw(); if (!dlg.open) { dlg.showModal(); dlg.tabIndex = -1; dlg.focus({ preventScroll: true }); dlg.scrollTop = 0; } return true;
 }
