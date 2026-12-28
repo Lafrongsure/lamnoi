@@ -80,3 +80,5 @@ h2 .n{font-weight:400;font-size:13px;color:var(--sub);background:var(--tint);bor
 .lnk{color:var(--g);font-size:14.5px;padding:0;text-decoration:underline;text-underline-offset:3px;font-weight:400}
 mark{border:0;color:var(--g);font-weight:600}
 .row.ch{display:grid;grid-template-columns:56px 1fr;align-items:center;color:inherit;opacity:1}.row.ch b{font-size:34px;font-weight:500}
+.ex .alt{color:var(--sub);font-size:17px;margin-top:3px}
+@media(min-width:641px){nav{padding-inline:calc(50% - 320px)}header{padding-inline:max(16px,calc(50% - 304px))}}

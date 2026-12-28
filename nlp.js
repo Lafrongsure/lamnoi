@@ -1,9 +1,24 @@
 // ตัวตัดคำ + เปิดพจนานุกรม ทำงานในเครื่องทั้งหมด ไม่ต้องใช้เน็ต
 const D = {};                       // ข้อมูลที่โหลดแล้ว
 const loading = {};
+// แก้ความหมายไทยที่พจนานุกรมให้มากว้างไปหรือผิด เพิ่มคำอื่นตรงนี้ได้ { ภาษา: { คำ: [[ชนิดคำ, ความหมาย]] } }
+const PATCH = {
+  en: {
+    'good morning': [['interjection', 'อรุณสวัสดิ์, สวัสดีตอนเช้า']], 'good afternoon': [['interjection', 'สวัสดีตอนบ่าย']],
+    'good evening': [['interjection', 'สวัสดีตอนเย็น, สวัสดีตอนค่ำ']], 'good night': [['interjection', 'ราตรีสวัสดิ์, ฝันดี']],
+  },
+  zh: {
+    '早安': [['interjection', 'อรุณสวัสดิ์']], '早上好': [['interjection', 'อรุณสวัสดิ์, สวัสดีตอนเช้า']], '下午好': [['interjection', 'สวัสดีตอนบ่าย']],
+    '晚上好': [['interjection', 'สวัสดีตอนเย็น, สวัสดีตอนค่ำ']], '晚安': [['interjection', 'ราตรีสวัสดิ์, ฝันดี']],
+  },
+  ja: {
+    'おはよう': [['interjection', 'อรุณสวัสดิ์ (กันเอง)']], 'おはようございます': [['interjection', 'อรุณสวัสดิ์ (สุภาพ)']],
+    'こんにちは': [['interjection', 'สวัสดี, สวัสดีตอนบ่าย']], 'こんばんは': [['interjection', 'สวัสดีตอนเย็น, สวัสดีตอนค่ำ']], 'おやすみなさい': [['interjection', 'ราตรีสวัสดิ์, ฝันดี']],
+  },
+};
 const load = n => D[n] ? D[n] : (loading[n] ||= fetch(`data/${n}.json`)
   .then(r => { if (!r.ok) throw new Error(n); return r.json(); })
-  .then(j => (D[n] = j)).catch(e => { delete loading[n]; throw e; }));
+  .then(j => { for (const [k, v] of Object.entries(PATCH[n] || {})) if (j[k]) j[k][1] = v; return (D[n] = j); }).catch(e => { delete loading[n]; throw e; }));
 export const need = (...n) => Promise.all(n.map(load));
 export const data = D;
 const FILES = { th: ['th'], zh: ['zh', 'zhs'], ja: ['ja', 'jas'], en: ['en', 'enl'] };
@@ -171,7 +186,7 @@ export function readLine(text, l) {
     let i = 0; while (i < s.t.length && i < base.length && s.t[i] === base[i]) i++;
     const tail = base.slice(i);
     return rd.endsWith(tail) ? rd.slice(0, rd.length - tail.length) + s.t.slice(i) : rd;
-  }).join('').trim();
+  }).join('').replace(l === 'zh' ? /\s*([。？！，、?!,.])\s*/g : /$^/g, (m, c) => ({ '。': '. ', '？': '? ', '！': '! ', '，': ', ', '、': ', ' })[c] || c + ' ').trim();
 }
 
 // ---- ประโยคจำเป็น ----  [หมวด, ไทย, อังกฤษ, จีน, ญี่ปุ่น, คานะ, พินอิน]

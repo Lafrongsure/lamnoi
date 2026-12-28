@@ -99,7 +99,7 @@ function entry(k, l, surface, again) {
   fill(); return root;
 
   async function fill() {
-    await N.need('phrases', 'rad', ...(l === 'ja' ? [] : ['ex'])).catch(() => {});
+    await N.need('phrases', 'rad', ...(l === 'ja' ? [] : ['ex']), ...(l === 'en' ? ['zh', 'zhs'] : [])).catch(() => {});
     if (chars.length && N.data.rad) {
       chBox.append(title('ส่วนประกอบตัวอักษร'), el('div', {}, chars.map(c => {
         const [r, parts] = N.data.rad[c] || ['', ''], g = N.data[l][c];
@@ -114,8 +114,9 @@ function entry(k, l, surface, again) {
     const forms = l === 'en' ? [k, ...Object.keys(N.data.enl).filter(x => N.data.enl[x] === k)] : [...new Set([k, l === 'ja' ? surface : k])];
     if (!N.data.phrases) return exBox.replaceChildren(title('ประโยคตัวอย่าง'), el('p', { className: 'note', textContent: 'โหลดประโยคตัวอย่างไม่ได้ ลองต่อเน็ตอีกครั้ง' }));
     const { own, big } = N.examples(k, l, forms), c = N.COL[l];
-    const all = [...own.map(p => ({ f: p[c], r: N.phraseReading(p, l), th: p[1], trad: l === 'zh' ? p[7] : '' })),
-      ...big.map(x => l === 'zh' ? { f: x[0], en: x[1], trad: x[3] } : { f: x[1], alt: x[0] })];
+    const bare = t => t.toLowerCase().replace(/[\s.!?,。！？，]/g, ''), seen = new Set(own.map(p => bare(p[c]))); // กันประโยคซ้ำ
+    const all = [...own.map(p => ({ f: p[c], r: N.phraseReading(p, l), th: p[1], trad: l === 'zh' ? p[7] : '', alt: l === 'en' ? p[3] : '', altR: p[6] })),
+      ...big.filter(x => !seen.has(bare(l === 'zh' ? x[0] : x[1]))).map(x => l === 'zh' ? { f: x[0], en: x[1], trad: x[3] } : { f: x[1], alt: x[0] })];
     let n = 0; const list = el('div'), more = el('button', { className: 'btn', textContent: 'ดูประโยคเพิ่ม', onclick: add });
     function add() { const step = n ? 10 : Math.max(5, Math.min(10, own.length)); list.append(...all.slice(n, n += step).map(x => exRow(x, forms, l))); more.hidden = n >= all.length; }
     add(); exBox.replaceChildren(title('ประโยคตัวอย่าง', all.length), all.length ? list : el('p', { className: 'note', textContent: 'ยังไม่มีประโยคตัวอย่างของคำนี้' }), more);
@@ -131,7 +132,8 @@ function exRow(x, forms, l) {
     el('button', { className: 'f', lang: l, title: 'แยกคำในประโยคนี้', onclick: toTr }, hi(x.f, forms, l)),
     x.trad && el('div', { className: 'tr2', lang: 'zh-Hant', textContent: `[${x.trad}]` }),
     l !== 'en' && el('div', { className: 'r', textContent: x.r || N.readLine(x.f, l) }), box,
-    (x.en || x.alt) && el('div', { className: 'm', lang: x.en ? 'en' : 'zh', textContent: x.en || x.alt })));
+    x.en && el('div', { className: 'm', lang: 'en', textContent: x.en }),
+    x.alt && el('div', { className: 'alt' }, el('div', { lang: 'zh', textContent: x.alt }), N.data.zh && N.data.zhs && el('div', { className: 'r', textContent: x.altR || N.readLine(x.alt, 'zh') }))));
 }
 function compRow(w, k, l, back) {
   const i = w.indexOf(k), e = N.data[l][w], trad = l === 'zh' && e[4] && e[4] !== w ? `【${e[4]}】` : '';
@@ -255,7 +257,7 @@ function tab(v) { document.querySelectorAll('nav button').forEach(b => b.classLi
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => tab(b.dataset.v));
 
 // ---- เก็บไว้ใช้ออฟไลน์ ----
-const CACHE = 'ln-data-2', FILES = [...['phrases', 'th', 'zh', 'zhs', 'ja', 'jas', 'en', 'enl', 'er', 'ex', 'rad'].map(x => `data/${x}.json`), 'vendor/tesseract.min.js', 'vendor/worker.min.js', 'vendor/tesseract-core-simd-lstm.wasm.js', ...Object.values(OCR).map(x => `lang/${x}.traineddata.gz`)];
+const CACHE = 'ln-data-2', FILES = [...['th', 'zh', 'zhs', 'ja', 'jas', 'en', 'enl', 'er', 'ex', 'rad'].map(x => `data/${x}.json`), 'vendor/tesseract.min.js', 'vendor/worker.min.js', 'vendor/tesseract-core-simd-lstm.wasm.js', ...Object.values(OCR).map(x => `lang/${x}.traineddata.gz`)];
 const off = $('#off');
 async function missing() { const c = await caches.open(CACHE), r = []; for (const f of FILES) if (!(await c.match(f))) r.push(f); return r; }
 async function status() { const ok = 'caches' in window && 'serviceWorker' in navigator && !(await missing()).length; off.classList.toggle('ok', ok); off.textContent = ok ? 'พร้อมใช้ออฟไลน์ ✓' : 'เก็บไว้ใช้ออฟไลน์'; return ok; }
@@ -278,4 +280,11 @@ function about(msg) {
     el('p', { className: 'note', textContent: 'คำศัพท์: Langle, Wiktionary, CC-CEDICT, JMdict/EDRDG, WordNet (CC BY-SA 4.0) · ส่วนประกอบตัวอักษร: Make Me a Hanzi (LGPL) ความหมายไทยบางส่วนเขียนด้วย AI อาจมีผิด · ประโยคตัวอย่าง: Tatoeba (CC BY 2.0 FR) · อ่านรูป: Tesseract' }));
 }
 setLang(from, to); renderSaved();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(status).catch(() => {}); else off.hidden = true;
+if ('serviceWorker' in navigator) {
+  // มีเวอร์ชันใหม่: โหลดหน้าใหม่ให้เอง แต่รอถ้ากำลังใช้อยู่
+  let fresh = false; const had = !!navigator.serviceWorker.controller;
+  const swap = () => { if (fresh && !$('#in').value && !off.disabled && !document.querySelector('dialog[open]')) location.reload(); };
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { fresh = true; swap(); } });
+  document.addEventListener('visibilitychange', () => { swap(); if (!document.hidden) navigator.serviceWorker.getRegistration().then(g => g?.update()).catch(() => {}); });
+  navigator.serviceWorker.register('sw.js').then(status).catch(() => {});
+} else off.hidden = true;
