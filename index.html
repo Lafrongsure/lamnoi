@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ล่ามน้อย</title>
+<meta name="description" content="แปลภาษาไทย จีน อังกฤษ ญี่ปุ่น ใช้ได้ตอนไม่มีเน็ต">
+<meta name="theme-color" content="#0a6b52">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ล่ามน้อย">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <b>ล่ามน้อย</b>
+  <button id="off" class="off">เก็บไว้ใช้ออฟไลน์</button>
+</header>
+<main>
+  <section id="v-tr">
+    <div class="langs">
+      <select id="from" aria-label="แปลจาก"></select>
+      <button id="swap" aria-label="สลับภาษา">⇄</button>
+      <select id="to" aria-label="แปลเป็น"></select>
+    </div>
+    <div class="box">
+      <textarea id="in" rows="3" placeholder="พิมพ์หรือวางข้อความ" aria-label="ข้อความที่จะแปล"></textarea>
+      <button id="clr" aria-label="ล้างข้อความ" hidden>✕</button>
+    </div>
+    <div class="acts">
+      <button id="cam">ถ่ายรูป / เลือกรูป</button>
+      <button id="net" class="main">แปลทั้งประโยค</button>
+    </div>
+    <input id="file" type="file" accept="image/*" hidden>
+    <div id="ocr"></div>
+    <div id="out" aria-live="polite"></div>
+  </section>
+  <section id="v-ph" hidden>
+    <div class="langs one"><span>แสดงเป็นภาษา</span><select id="phl" aria-label="ภาษาของประโยค"></select></div>
+    <div id="cats"></div><div id="phs"></div>
+  </section>
+  <section id="v-sv" hidden><div id="svs"></div></section>
+</main>
+<nav>
+  <button data-v="tr" class="on">แปล</button>
+  <button data-v="ph">ประโยคจำเป็น</button>
+  <button data-v="sv">ที่บันทึกไว้</button>
+</nav>
+<dialog id="word"></dialog>
+<dialog id="big"></dialog>
+<dialog id="info"></dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>

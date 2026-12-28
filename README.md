@@ -1,0 +1,31 @@
+# ล่ามน้อย
+
+แอปแปลภาษา ไทย · จีน · อังกฤษ · ญี่ปุ่น ที่เปิดใช้ตอนไม่มีเน็ตได้ เป็นเว็บแอปล้วน (HTML/CSS/JS) ไม่ต้อง build
+
+## ทำอะไรได้
+| | ไม่มีเน็ต | มีเน็ต |
+|---|---|---|
+| ค้นคำ คำอ่าน ความหมาย ประโยคตัวอย่าง | ✓ | ✓ |
+| ประโยคจำเป็น 93 ประโยค | ✓ | ✓ |
+| อ่านตัวหนังสือจากรูป | ✓ | ✓ |
+| แปลทีละคำในประโยค | ✓ | ✓ |
+| แปลทั้งประโยค (MyMemory) | – | ✓ |
+
+## ลองในเครื่อง
+```
+python3 -m http.server 8000
+```
+แล้วเปิด http://localhost:8000 (ดับเบิลคลิก index.html ตรงๆ ไม่ได้)
+
+## ขึ้น GitHub Pages
+push ขึ้น GitHub แล้วไปที่ Settings → Pages → Deploy from a branch → `main` / root
+
+## แก้อะไรที่ไหน
+- `data/phrases.json` ประโยคจำเป็น เรียงเป็น [หมวด, ไทย, อังกฤษ, จีน, ญี่ปุ่น, คำอ่านคานะ, พินอิน]
+- `app.js` หน้าจอ, `nlp.js` ตัดคำและค้นพจนานุกรม, `style.css` สี
+- แก้โค้ดแล้วให้เปลี่ยนเลข `SHELL` ใน `sw.js` ถ้าแก้ไฟล์ใน `data/` ให้เปลี่ยน `ln-data-1` ทั้งใน `sw.js` และ `app.js` ไม่งั้นเครื่องที่เก็บไว้แล้วจะไม่อัปเดต
+
+## ที่มาของข้อมูล
+- คำศัพท์ใน `data/`: Langle, Wiktionary, CC-CEDICT, JMdict/EDRDG, Thai WordNet (NICT) ปรับรูปแบบและเผยแพร่ต่อภายใต้ [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) ความหมายไทยบางส่วนเขียนด้วย AI
+- `data/ex.json`: [Tatoeba](https://tatoeba.org) [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/) ตัวเลขท้ายแต่ละแถวคือรหัสประโยคอังกฤษใน Tatoeba
+- `vendor/`, `lang/`: Tesseract.js และ Tesseract (Apache-2.0)
