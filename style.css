@@ -82,3 +82,7 @@ mark{border:0;color:var(--g);font-weight:600}
 .row.ch{display:grid;grid-template-columns:56px 1fr;align-items:center;color:inherit;opacity:1}.row.ch b{font-size:34px;font-weight:500}
 .ex .alt{color:var(--sub);font-size:17px;margin-top:3px}
 @media(min-width:641px){nav{padding-inline:calc(50% - 320px)}header{padding-inline:max(16px,calc(50% - 304px))}}
+
+:root{--read:#8a5200}@media(prefers-color-scheme:dark){:root{--read:#f0bd4f}}
+.tha{display:block;color:var(--read);font-size:15.5px;line-height:1.45}.tha.big{font-size:19px;margin-top:2px}.w .tha{font-size:13.5px}
+:lang(ko){font-family:"Apple SD Gothic Neo","Noto Sans CJK KR","Noto Sans KR",sans-serif}

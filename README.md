@@ -1,6 +1,6 @@
 # ล่ามน้อย
 
-แอปแปลภาษา ไทย · จีน · อังกฤษ · ญี่ปุ่น ที่เปิดใช้ตอนไม่มีเน็ตได้ เป็นเว็บแอปล้วน (HTML/CSS/JS) ไม่ต้อง build
+แอปแปลภาษา ไทย · จีน · อังกฤษ · ญี่ปุ่น · เกาหลี ที่เปิดใช้ตอนไม่มีเน็ตได้ เป็นเว็บแอปล้วน (HTML/CSS/JS) ไม่ต้อง build
 
 ## ทำอะไรได้
 | | ไม่มีเน็ต | มีเน็ต |
@@ -21,12 +21,13 @@ python3 -m http.server 8000
 push ขึ้น GitHub แล้วไปที่ Settings → Pages → Deploy from a branch → `main` / root
 
 ## แก้อะไรที่ไหน
-- `data/phrases.json` ประโยคจำเป็น เรียงเป็น [หมวด, ไทย, อังกฤษ, จีน, ญี่ปุ่น, คำอ่านคานะ, พินอิน, ตัวเต็ม] แถวที่ช่องหมวดว่าง ("") จะใช้เป็นประโยคตัวอย่างอย่างเดียว
-- `app.js` หน้าจอ, `nlp.js` ตัดคำและค้นพจนานุกรม, `style.css` สี
+- `data/phrases.json` ประโยคจำเป็น เรียงเป็น [หมวด, ไทย, อังกฤษ, จีน, ญี่ปุ่น, คำอ่านคานะ, พินอิน, ตัวเต็ม, เกาหลี, คานะตามเสียงพูด (ใส่เฉพาะที่จำเป็น)] แถวที่ช่องหมวดว่าง ("") จะใช้เป็นประโยคตัวอย่างอย่างเดียว
+- `app.js` หน้าจอ, `nlp.js` ตัดคำและค้นพจนานุกรม, `thairead.js` คำอ่านไทย, `style.css` สี
 - แก้โค้ดแล้วให้เปลี่ยนเลข `SHELL` ใน `sw.js` ถ้าแก้ไฟล์ใน `data/` (ยกเว้น `phrases.json`) ให้เปลี่ยน `ln-data-2` ทั้งใน `sw.js` และ `app.js` ไม่งั้นเครื่องที่เก็บไว้แล้วจะไม่อัปเดต
 
 ## ที่มาของข้อมูล
 - คำศัพท์ใน `data/`: Langle, Wiktionary, CC-CEDICT, JMdict/EDRDG, Thai WordNet (NICT) ปรับรูปแบบและเผยแพร่ต่อภายใต้ [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) ความหมายไทยบางส่วนเขียนด้วย AI
+- เกาหลี (`ko.json`, `kol.json`, `thko.json`, `erko.json`): Langle / Wiktionary (CC BY-SA 4.0) ความหมายไทยของคำที่ใช้บ่อยเขียนเพิ่มด้วย AI ที่เหลือแปลต่อจากอังกฤษ
 - `data/ex.json`: [Tatoeba](https://tatoeba.org) [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/) ตัวเลขท้ายแต่ละแถวคือรหัสประโยคอังกฤษใน Tatoeba
 - `data/rad.json`: [Make Me a Hanzi](https://github.com/skishore/makemeahanzi) / Unihan / CJKlib (LGPL-3.0)
 - `vendor/`, `lang/`: Tesseract.js และ Tesseract (Apache-2.0)

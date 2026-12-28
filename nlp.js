@@ -1,3 +1,4 @@
+import { thaiPinyin, thaiKana, thaiHangul, thaiIPA } from './thairead.js';
 // ตัวตัดคำ + เปิดพจนานุกรม ทำงานในเครื่องทั้งหมด ไม่ต้องใช้เน็ต
 const D = {};                       // ข้อมูลที่โหลดแล้ว
 const loading = {};
@@ -21,12 +22,16 @@ const load = n => D[n] ? D[n] : (loading[n] ||= fetch(`data/${n}.json`)
   .then(j => { for (const [k, v] of Object.entries(PATCH[n] || {})) if (j[k]) j[k][1] = v; return (D[n] = j); }).catch(e => { delete loading[n]; throw e; }));
 export const need = (...n) => Promise.all(n.map(load));
 export const data = D;
-const FILES = { th: ['th'], zh: ['zh', 'zhs'], ja: ['ja', 'jas'], en: ['en', 'enl'] };
-export const needFor = (a, b) => need('phrases', 'th', ...FILES[a], ...(FILES[b] || []), ...(a !== 'th' && b !== 'th' ? ['er'] : []));
+const FILES = { th: ['th'], zh: ['zh', 'zhs'], ja: ['ja', 'jas'], en: ['en', 'enl'], ko: ['ko', 'kol', 'thko', 'erko'] };
+export const needFor = async (a, b) => { await need('phrases', 'th', ...FILES[a], ...(FILES[b] || []), ...(a !== 'th' && b !== 'th' ? ['er'] : [])); mergeKo(); };
+export const needAll = () => need('phrases', 'th', ...Object.values(FILES).flat()).then(mergeKo);
+let merged = false;
+function mergeKo() { if (merged || !D.thko || !D.th) return; merged = true; for (const [k, v] of Object.entries(D.thko)) { if (!has(D.th, k)) D.th[k] = [60000, {}]; D.th[k][1].ko = v; } }
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
 export function detect(t, hint) {
   if (/[\u0E00-\u0E7F]/.test(t)) return 'th';
+  if (/[\uAC00-\uD7A3]/.test(t)) return 'ko';
   if (/[\u3040-\u30FF]/.test(t)) return 'ja';
   if (/[\u3400-\u9FFF]/.test(t)) return hint === 'ja' ? 'ja' : 'zh';
   if (/[A-Za-z]/.test(t)) return 'en';
@@ -73,7 +78,12 @@ export function findJa(w) {
   }
   return null;
 }
+// ---- เกาหลี: คำช่วยและคำลงท้าย ----
+const KG = new Map([['은', '(ชี้หัวเรื่อง)'], ['는', '(ชี้หัวเรื่อง)'], ['이', '(ชี้ประธาน)'], ['가', '(ชี้ประธาน)'], ['을', '(ชี้กรรม)'], ['를', '(ชี้กรรม)'], ['에', 'ที่, ถึง'], ['에서', 'ที่, จาก'], ['에게', 'แก่, ถึง'], ['한테', 'แก่, ถึง'], ['로', 'ไปทาง, ด้วย'], ['으로', 'ไปทาง, ด้วย'], ['와', 'และ, กับ'], ['과', 'และ, กับ'], ['도', 'ก็, ด้วย'], ['만', 'แค่'], ['의', 'ของ'], ['부터', 'ตั้งแต่'], ['까지', 'จนถึง'], ['들', 'พวก, หลาย'], ['보다', 'กว่า'], ['라고', 'ว่า'], ['이에요', 'เป็น, คือ'], ['예요', 'เป็น, คือ'], ['입니다', 'เป็น, คือ'], ['입니까', 'เป็น...ไหม']]);
+function findKo(w) { if (has(D.ko, w)) return w; const b = has(D.kol, w) ? D.kol[w] : null; if (b) return b; if (w.length > 2 && w.endsWith('요')) return has(D.kol, w.slice(0, -1)) ? D.kol[w.slice(0, -1)] : null; return null; }
+
 export function findKey(w, l) {
+  if (l === 'ko') return findKo(w);
   if (l === 'ja') return findJa(w);
   if (l === 'zh') return has(D.zh, w) ? w : has(D.zhs, w) ? D.zhs[w] : null;
   if (l === 'th') return has(D.th, w) ? w : null;
@@ -87,7 +97,7 @@ const rankOf = (k, l) => l === 'th' ? D.th[k][0] : l === 'en' ? D.en[k][2] : D[l
 export function segment(text, l, to) {
   if (l === 'en') return segEn(text);
   const out = [];
-  const re = l === 'th' ? /[\u0E00-\u0E7F]+/g : /[\u3005\u3040-\u30FF\u3400-\u9FFF]+/g;
+  const re = l === 'th' ? /[\u0E00-\u0E7F]+/g : l === 'ko' ? /[\uAC00-\uD7A3]+/g : /[\u3005\u3040-\u30FF\u3400-\u9FFF]+/g;
   let last = 0, m;
   while ((m = re.exec(text))) {
     if (m.index > last) out.push({ t: text.slice(last, m.index) });
@@ -108,9 +118,11 @@ function dp(s, l, to) {
     for (let j = i + 1; j <= Math.min(n, i + max); j++) {
       const w = s.slice(i, j);
       if (l === 'ja' && GRAM.has(w)) { put(j, 5 - Math.min(2, w.length * .4), w); continue; }
+      if (l === 'ko' && i && KG.has(w)) { put(j, 6.5 - w.length, w); continue; }
       const k = findKey(w, l); if (!k) continue;
       let c = 3 + Math.log(rankOf(k, l) + 20);
       if (l === 'th' && to && !D.th[k][1][to]) c += 7; // คำที่ไม่มีคำแปลในภาษาปลายทาง
+      if (l === 'ko' && w.length === 1 && n > 1) c += 5;
       if (l === 'ja') { if (k !== w) c += .5; if (/^[\u3040-\u309F]+$/.test(w) && w.length < 3) c += 5; }
       put(j, c, k);
     }
@@ -154,43 +166,64 @@ const uniq = a => [...new Set(a)];
 export function gloss(k, a, b, surface) {
   if (!k) return [];
   if (a === 'en' && b === 'th' && EN_G[k]) return [EN_G[k]];
+  if (a === 'ko' && KG.has(surface) && surface === k && surface.length < 4) return b === 'th' ? [KG.get(k)] : [];
   if (a === 'ja' && GRAM.has(surface || k)) return b === 'th' ? [GRAM.get(surface || k)] : [];
   if (a === 'th') return D.th[k][1][b] || [];
   const e = D[a][k]; if (!e) return [];
   if (b === 'th') return uniq(e[1].flatMap(s => splitG(s[1])));
   const eng = a === 'en' ? [k.toLowerCase()] : enKeys(e[2]);
   if (b === 'en') return eng;
-  const r = eng.flatMap(x => (D.er && has(D.er, x) && D.er[x][b]) || []);
+  const r = eng.flatMap(x => (b === 'ko' ? D.erko && has(D.erko, x) && D.erko[x] : D.er && has(D.er, x) && D.er[x][b]) || []);
   if (r.length) return uniq(r).slice(0, 6);
   return uniq(e[1].flatMap(s => splitG(s[1])).flatMap(x => (has(D.th, x) && D.th[x][1][b]) || [])).slice(0, 6);
 }
 export function reading(k, l) {
-  if (!k || l === 'th') return '';
+  if (!k || l === 'th' || l === 'ko') return '';
   const e = D[l] && D[l][k]; if (!e) return '';
   if (l === 'en') return e[0] ? `/${e[0]}/` : '';
   return e[0] === k ? '' : e[0];
 }
 // คำอ่านทั้งประโยค: พินอิน / ฮิรางานะ
+const readLine2 = (s, text) => { const a = segment(text, 'ja'), i = a.findIndex(x => x.t === s.t); return readSeg(a[i], 'ja', i, a); };
 export function readLine(text, l) {
   if (l !== 'zh' && l !== 'ja') return '';
-  return segment(text, l).map((s, i0, arr) => {
-    if (!s.k) return s.t;
-    if (l === 'zh') return ' ' + D.zh[s.k][0];
-    if (!/[\u3400-\u9FFF]/.test(s.t) || !D.ja[s.k]) return s.t;
-    if (s.k === '来る') return s.t.replace('来', /^来(る|れば|られ)/.test(s.t) ? 'く' : /^来な|^来い/.test(s.t) ? 'こ' : 'き');
-    if (s.k === '何') return /^(です|で|の|に)/.test(arr[i0 + 1]?.t || '') ? 'なん' : 'なに';
-    if (s.k === '他') return 'ほか';
-    // เก็บส่วนที่ผัน: 食べます -> たべます
-    const rd = D.ja[s.k][0], base = [s.k, ...(D.ja[s.k][5] || [])].find(x => x[0] === s.t[0]) || '';
-    if (!base || base === s.t) return rd;
-    let i = 0; while (i < s.t.length && i < base.length && s.t[i] === base[i]) i++;
-    const tail = base.slice(i);
-    return rd.endsWith(tail) ? rd.slice(0, rd.length - tail.length) + s.t.slice(i) : rd;
-  }).join('').replace(l === 'zh' ? /\s*([。？！，、?!,.])\s*/g : /$^/g, (m, c) => ({ '。': '. ', '？': '? ', '！': '! ', '，': ', ', '、': ', ' })[c] || c + ' ').trim();
+  return segment(text, l).map((s, i, arr) => readSeg(s, l, i, arr)).join('').replace(l === 'zh' ? /\s*([。？！，、?!,.])\s*/g : /$^/g, (m, c) => ({ '。': '. ', '？': '? ', '！': '! ', '，': ', ', '、': ', ' })[c] || c + ' ').trim();
+}
+function readSeg(s, l, i0, arr) {
+  if (!s.k) return s.t;
+  if (l === 'zh') return ' ' + D.zh[s.k][0];
+  if (!/[\u3400-\u9FFF]/.test(s.t) || !D.ja[s.k]) return s.t;
+  if (s.k === '来る') return s.t.replace('来', /^来(る|れば|られ)/.test(s.t) ? 'く' : /^来な|^来い/.test(s.t) ? 'こ' : 'き');
+  if (s.k === '何') return /^(です|で|の|に)/.test(arr[i0 + 1]?.t || '') ? 'なん' : 'なに';
+  if (s.k === '他') return 'ほか';
+  // เก็บส่วนที่ผัน: 食べます -> たべます
+  const rd = D.ja[s.k][0], base = [s.k, ...(D.ja[s.k][5] || [])].find(x => x[0] === s.t[0]) || '';
+  if (!base || base === s.t) return rd;
+  let i = 0; while (i < s.t.length && i < base.length && s.t[i] === base[i]) i++;
+  const tail = base.slice(i);
+  return rd.endsWith(tail) ? rd.slice(0, rd.length - tail.length) + s.t.slice(i) : rd;
 }
 
+// ---- คำอ่านไทย ----
+// p = แถวประโยคจำเป็น (มีคำอ่านที่ตรวจแล้ว)
+export function thai(text, l, p) {
+  return thaiRaw(text, l, p).replace(/[。！？.!?]+/g, ' ').replace(/[，、,]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function thaiRaw(text, l, p) {
+  try {
+    if (l === 'zh') return thaiPinyin(p?.[6] || readLine(text, 'zh'));
+    if (l === 'ko') return thaiHangul(text);
+    if (l === 'ja') return thaiKana(p?.[9] || spoken(text)).replace(/\s+/g, ' ').trim();
+    if (l === 'en') return segment(text, 'en').map(s => /[A-Za-z]/.test(s.t) ? enThai(s.t) || s.t : s.t).join('');
+  } catch (e) { console.error(e); }
+  return '';
+}
+const enThai = t => t.split(' ').map(w => { const x = w.toLowerCase().replace(/’/g, "'"), y = has(D.en, x) ? x : null; if (y && D.en[y][0]) return thaiIPA(D.en[y][0], x); const b = has(D.enl, x) && D.enl[x]; if (b && D.en[b]?.[0]) { const r = thaiIPA(D.en[b][0], b); return x === b + 's' || x === b + 'es' ? r + 'ส์' : x === b + 'ing' ? r + 'อิง' : /ed$/.test(x) ? (/[td]e?$/.test(b) ? r + 'เท็ด' : r + 'ด์') : ''; } return thaiIPA('', x); }).join(' ');
+export function spoken(text) { // คานะตามเสียงพูดจริง: は->วะ へ->เอะ を->โอะ
+  return segment(text, 'ja').map((s, i) => { const g = GRAM.has(s.t) && !/^(あり|お願い|じゃ)/.test(s.t); const r = s.t === 'は' ? 'わ' : s.t === 'へ' ? 'え' : s.t === 'を' ? 'お' : s.t === 'ではありません' ? 'でわありません' : /^(こんにちは|こんばんは)$/.test(s.t) ? s.t.slice(0, -1) + 'わ' : readLine2(s, text); return (i && !g && s.k ? ' ' : '') + r; }).join('');
+}
 // ---- ประโยคจำเป็น ----  [หมวด, ไทย, อังกฤษ, จีน, ญี่ปุ่น, คานะ, พินอิน]
-export const COL = { th: 1, en: 2, zh: 3, ja: 4 };
+export const COL = { th: 1, en: 2, zh: 3, ja: 4, ko: 8 };
 export const phraseReading = (p, l) => l === 'zh' ? p[6] : l === 'ja' ? p[5] : '';
 const norm = s => s.toLowerCase().replace(/[\s.,!?。、？！，'’"ๆ]/g, '').replace(/(ครับ|ค่ะ|คะ|นะคะ|นะ)$/, '');
 const grams = s => { const g = new Set(); for (let i = 0; i < s.length - 1; i++) g.add(s.slice(i, i + 2)); return g; };
@@ -204,11 +237,11 @@ export function matchPhrases(t, l) {
 }
 const SKIP = /\b(sex|fuck|shit|bitch|rape|suicide|kill|murder|damn|bastard|naked|penis|whore|stupid|idiot)/i;
 const jk = new Map();
-const jaKeys = p => { if (!jk.has(p)) jk.set(p, new Set(segment(p[4], 'ja').map(s => s.k))); return jk.get(p); };
+const keysOf = (p, l) => { const id = l + p[1]; if (!jk.has(id)) jk.set(id, new Set(segment(p[COL[l]], l).map(s => s.k))); return jk.get(id); };
 export function examples(k, l, forms = [k]) {
   const re = l === 'en' ? new RegExp(`\\b(${forms.map(f => f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\b`, 'i') : null;
   const hit = s => re ? re.test(s) : forms.some(f => s.includes(f));
-  const own = D.phrases.filter(p => hit(p[COL[l]]) || (l === 'ja' && jaKeys(p).has(k)));
+  const own = D.phrases.filter(p => hit(p[COL[l]]) || ((l === 'ja' || l === 'ko') && keysOf(p, l).has(k)));
   const big = (l === 'zh' || l === 'en') && D.ex ? D.ex.filter(x => hit(l === 'zh' ? x[0] : x[1]) && !SKIP.test(x[1])) : [];
   if (l === 'en') big.sort((a, b) => a[1].length - b[1].length);
   return { own, big };
