@@ -416,5 +416,5 @@ if ('serviceWorker' in navigator) {
 } else if (!mobileWeb) off.hidden = true;
 if (mobileWeb) { // เปิดบนมือถือครั้งแรก: ชวนติดตั้งก่อน (กดข้ามแล้วไม่ถามซ้ำ 3 วัน)
   off.textContent = 'ติดตั้งแอป';
-  if (Date.now() - store.get('skip', 0) > 3 * 864e5) { openInstall($('#inst'), download); $('#inst').addEventListener('close', () => store.set('skip', Date.now()), { once: true }); }
+  if (place === 'line' || Date.now() - store.get('skip', 0) > 3 * 864e5) { openInstall($('#inst'), download); $('#inst').addEventListener('close', () => store.set('skip', Date.now()), { once: true }); }
 }

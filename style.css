@@ -134,3 +134,7 @@ mark{border:0;color:var(--g);font-weight:600}
 .bar>span{justify-content:space-between;padding:0 12px 0 5px;font-size:14px}.bar b{font-weight:400}.bar u{text-decoration:none}.bar .ic{color:var(--sub);vertical-align:0;width:20px;height:20px}.bar em{display:grid;place-items:center;width:32px;height:32px;border-radius:50%}
 .bar .hit{outline:4px solid var(--y);outline-offset:1px;background:var(--card)}.bar .hit .ic{color:var(--ink)}
 @media(max-height:780px){.inst{padding-top:calc(14px + env(safe-area-inset-top));padding-bottom:12px}.inst .logo{width:60px;height:60px;border-radius:15px;margin-bottom:8px}.inst h1{font-size:25px}.steps{margin-top:10px}.steps li{padding:10px 14px;margin-bottom:8px}.inst .note{margin:4px 0}}
+
+.arrow{position:fixed;bottom:4px;transform:translateX(-50%);color:var(--y);pointer-events:none;filter:drop-shadow(0 1px 0 #0004)}
+.inst:has(.arrow){padding-bottom:62px}
+@media(prefers-reduced-motion:no-preference){.arrow svg{animation:pt .9s ease-in-out infinite alternate}@keyframes pt{to{transform:translateY(-10px)}}}
