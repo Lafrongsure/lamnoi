@@ -1,4 +1,5 @@
 import { dist } from './typo.js';
+import { strokes, FILES as STROKES } from './strokes.js';
 import * as N from './nlp.js';
 import { place, open as openInstall } from './install.js';
 const $ = s => document.querySelector(s);
@@ -102,6 +103,7 @@ function entry(k, l, surface, again) {
       e[1].length ? el('ol', { className: 'mean' }, e[1].map(s => el('li', {}, s[1] + ' ', el('i', { textContent: POS[s[0]] || '' })))) : el('p', { className: 'note', textContent: 'ยังไม่มีความหมายภาษาไทย' }),
       en && el('p', { className: 'note', lang: 'en', textContent: en }),
       el('div', { className: 'tools' }, el('button', { textContent: 'โชว์ตัวใหญ่', onclick: () => enlarge(k, l, m) }), star({ t: k, l, r: rd, m, w: 1 })))),
+    strokes(k, l),
     exBox, cpBox, chBox);
   fill(); return root;
 
@@ -178,7 +180,7 @@ async function run() {
   else if (key) {
     const g = N.gloss(key, from, to, text);
     if (g.length) {
-      kids.push(resultCard(g[0], to, N.reading(N.findKey(g[0], to), to), LANG[to], text));
+      kids.push(resultCard(g[0], to, N.reading(N.findKey(g[0], to), to), LANG[to], text), g[0].length < 7 && strokes(g[0], to) || '');
       if (to !== 'th' && g.length > 1) kids.push(el('h2', { textContent: 'คำแปลอื่น' }), el('div', {}, g.slice(1).map(w => N.findKey(w, to) ? wordRow(N.findKey(w, to), to) : '')));
       else if (g.length > 1) kids.push(el('p', { className: 'note', textContent: 'แปลได้อีก: ' + g.slice(1, 8).join(', ') }));
     }
@@ -480,10 +482,11 @@ function tab(v) { document.querySelectorAll('nav button').forEach(b => b.classLi
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => tab(b.dataset.v));
 
 // ---- เก็บไว้ใช้ออฟไลน์ ----
-const CACHE = 'ln-data-2', FILES = [...['th', 'zh', 'zhs', 'ja', 'jas', 'en', 'enl', 'er', 'ex', 'rad', 'ko', 'kol', 'thko', 'erko'].map(x => `data/${x}.json`), 'vendor/tesseract.min.js', 'vendor/worker.min.js', 'vendor/tesseract-core-simd-lstm.wasm.js', ...Object.values(OCR).map(x => `lang/${x}.traineddata.gz`)];
+const CACHE = 'ln-data-2', FILES = [...['th', 'zh', 'zhs', 'ja', 'jas', 'en', 'enl', 'er', 'ex', 'rad', 'ko', 'kol', 'thko', 'erko'].map(x => `data/${x}.json`), 'vendor/tesseract.min.js', 'vendor/worker.min.js', 'vendor/tesseract-core-simd-lstm.wasm.js', ...Object.values(OCR).map(x => `lang/${x}.traineddata.gz`), ...STROKES];
 const off = $('#off');
 async function missing() { const c = await caches.open(CACHE), r = []; for (const f of FILES) if (!(await c.match(f))) r.push(f); return r; }
-async function status() { const ok = 'caches' in window && 'serviceWorker' in navigator && !(await missing()).length; if (mobileWeb) { off.textContent = 'ติดตั้งแอป'; return ok; } off.classList.toggle('ok', ok); off.textContent = ok ? 'พร้อมใช้ออฟไลน์ ✓' : 'เก็บไว้ใช้ออฟไลน์'; return ok; }
+let extra = false; // เก็บครบแล้วแต่มีของเพิ่มใหม่ (ลำดับขีด)
+async function status() { const left = 'caches' in window && 'serviceWorker' in navigator ? await missing() : null, ok = left?.length === 0; extra = !!left?.length && left.every(f => STROKES.includes(f)); if (mobileWeb) { off.textContent = 'ติดตั้งแอป'; return ok; } off.classList.toggle('ok', ok); off.textContent = ok ? 'พร้อมใช้ออฟไลน์ ✓' : extra ? 'โหลดลำดับขีด' : 'เก็บไว้ใช้ออฟไลน์'; return ok; }
 // โหลดคลังคำทั้งหมดลงเครื่อง (ถ้าหลุดกลางทาง กดใหม่แล้วโหลดต่อเฉพาะที่ขาด)
 async function download(onp) {
   try {
@@ -498,7 +501,7 @@ off.onclick = async () => {
   if (mobileWeb) return openInstall($('#inst'), download);
   if (off.classList.contains('ok')) return about();
   if (!('serviceWorker' in navigator)) return about('เบราว์เซอร์นี้เก็บไว้ใช้ออฟไลน์ไม่ได้ ลองเปิดด้วย Safari หรือ Chrome');
-  if (place === 'app') return openInstall($('#inst'), download);
+  if (place === 'app') return openInstall($('#inst'), download, extra);
   off.disabled = true;
   const ok = await download(p => (off.textContent = `กำลังเก็บ ${Math.round(p * 100)}%`));
   if (ok) about('เก็บครบแล้ว ปิดเน็ตแล้วเปิดแอปนี้ได้เลย ลองเปิดโหมดเครื่องบินเช็กดูก่อนเดินทาง'); else off.textContent = 'เก็บไม่ครบ กดลองอีกครั้ง';
@@ -513,7 +516,7 @@ function about(msg) {
     el('button', { className: 'btn', textContent: auto ? 'ปิดการแปลผ่านเน็ตอัตโนมัติ' : 'เปิดการแปลผ่านเน็ตอัตโนมัติ', onclick: () => { auto = !auto; store.set('auto', auto); $('#net').hidden = auto; $('#info').close(); run(); } }), ' ',
     el('button', { className: 'btn', textContent: showTh ? 'ซ่อนคำอ่านไทย' : 'แสดงคำอ่านไทย', onclick: () => { showTh = !showTh; store.set('thread', showTh); $('#info').close(); run(); renderPh(); } }),
     el('p', { className: 'note', textContent: 'คำอ่านไทยเป็นเสียงใกล้เคียง กดฟังเสียงประกอบจะแม่นกว่า' }),
-    el('p', { className: 'note', textContent: 'คำศัพท์: Langle, Wiktionary, CC-CEDICT, JMdict/EDRDG, WordNet (CC BY-SA 4.0) · ส่วนประกอบตัวอักษร: Make Me a Hanzi (LGPL) ความหมายไทยบางส่วนเขียนด้วย AI อาจมีผิด · ประโยคตัวอย่าง: Tatoeba (CC BY 2.0 FR) · อ่านรูป: Tesseract' }));
+    el('p', { className: 'note', textContent: 'คำศัพท์: Langle, Wiktionary, CC-CEDICT, JMdict/EDRDG, WordNet (CC BY-SA 4.0) · ส่วนประกอบตัวอักษร: Make Me a Hanzi (LGPL) · ลำดับขีดจีน: Make Me a Hanzi / Arphic · ลำดับขีดญี่ปุ่น: KanjiVG © Ulrich Apel (CC BY-SA 3.0) · ความหมายไทยบางส่วนเขียนด้วย AI อาจมีผิด · ประโยคตัวอย่าง: Tatoeba (CC BY 2.0 FR) · อ่านรูป: Tesseract' }));
 }
 setLang(from, to); renderSaved();
 try { const d = sessionStorage.getItem('ln-draft'); if (d) { sessionStorage.removeItem('ln-draft'); $('#in').value = d; run(); } } catch {}
@@ -530,7 +533,7 @@ if ('serviceWorker' in navigator) {
   setInterval(() => navigator.serviceWorker.getRegistration().then(g => g?.update()).catch(() => {}), 10 * 6e4);
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { fresh = true; swap(); } });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) navigator.serviceWorker.getRegistration().then(g => g?.update()).catch(() => {}); });
-  navigator.serviceWorker.register('sw.js').then(status).then(ok => { if (place === 'app' && !ok) openInstall($('#inst'), download); }).catch(() => {});
+  navigator.serviceWorker.register('sw.js').then(status).then(ok => { if (place !== 'app' || ok || (extra && store.get('stk', 0))) return; if (extra) store.set('stk', 1); openInstall($('#inst'), download, extra); }).catch(() => {});
 } else if (!mobileWeb) off.hidden = true;
 if (mobileWeb) { // เปิดบนมือถือครั้งแรก: ชวนติดตั้งก่อน (กดข้ามแล้วไม่ถามซ้ำ 3 วัน)
   off.textContent = 'ติดตั้งแอป';

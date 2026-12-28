@@ -36,7 +36,7 @@ const iosSteps = () => {
   return step(`กดปุ่มแชร์ ${ic('share')}<small>${safari ? 'อยู่ตรงกลางล่างของจอ' : 'อยู่ข้างช่องลิงก์'}</small>`, add, opened);
 };
 // dl(onProgress) = ฟังก์ชันโหลดคลังคำจาก app.js
-export function open(dlg, dl) {
+export function open(dlg, dl, extra) {
   const head = (t, s) => `<img class="logo" src="icon-192.png" alt="" width="84" height="84"><h1>${t}</h1><p class="note">${s}</p>`;
   const skip = t => `<button class="lnk2" data-a="close">${t}</button>`;
   const sub = 'แปล ไทย จีน ญี่ปุ่น เกาหลี อังกฤษ ใช้ได้แม้ไม่มีเน็ต';
@@ -47,7 +47,7 @@ export function open(dlg, dl) {
     inapp: () => head('ติดตั้งล่ามน้อย', sub) + step(`กด ${ic('dots')} มุมจอ`, `เลือก <b>เปิดใน ${browser}</b> หรือ <b>เปิดในเบราว์เซอร์</b>`) + `<button class="btn wide" data-a="copy">คัดลอกลิงก์ไปเปิดเอง</button>` + skip('ใช้ตรงนี้ไปก่อน'),
     ios: () => head('กดตามนี้เพื่อติดตั้ง', 'iPhone ให้เจ้าของเครื่องกดเพิ่มเองเท่านั้น') + iosSteps() + skip('ใช้บนเว็บไปก่อน') + (safari && ver >= 26 ? arrow(ver >= 27 ? 29 : 85) : ''),
     android: () => head('ติดตั้งล่ามน้อย', sub) + (prompt ? '<button class="btn main wide" data-a="install">ติดตั้งแอป</button>' : step(`กด ${ic('vdots')} มุมขวาบน`, `เลือก <b>ติดตั้งแอป</b> หรือ <b>เพิ่มลงในหน้าจอหลัก</b>`, opened)) + '<p class="note">ไม่ต้องใช้ Play Store และไม่เสียเงิน</p>' + skip('ใช้บนเว็บไปก่อน'),
-    app: () => head('อีกขั้นเดียว', 'โหลดคลังคำเก็บไว้ในเครื่อง จะได้ใช้ตอนไม่มีเน็ต') + '<button class="btn main wide" data-a="dl">โหลดคลังคำ (ประมาณ 30 MB)</button><p class="note" data-s>ต่อ Wi-Fi ไว้จะดีที่สุด</p><progress max="1" value="0" hidden></progress>' + skip('ไว้ทีหลัง'),
+    app: () => extra ? head('มีลำดับขีดแล้ว', 'โหลดเก็บไว้ จะได้ดูวิธีเขียนตัวจีนและญี่ปุ่นตอนไม่มีเน็ต') + '<button class="btn main wide" data-a="dl">โหลดลำดับขีด (ประมาณ 6 MB)</button><p class="note" data-s>คลังคำเดิมไม่ต้องโหลดใหม่</p><progress max="1" value="0" hidden></progress>' + skip('ไว้ทีหลัง') : head('อีกขั้นเดียว', 'โหลดคลังคำเก็บไว้ในเครื่อง จะได้ใช้ตอนไม่มีเน็ต') + '<button class="btn main wide" data-a="dl">โหลดคลังคำ (ประมาณ 35 MB)</button><p class="note" data-s>ต่อ Wi-Fi ไว้จะดีที่สุด</p><progress max="1" value="0" hidden></progress>' + skip('ไว้ทีหลัง'),
   };
   const view = views[place]; if (!view) return false;
   const draw = () => { dlg.innerHTML = `<div class="inst">${view()}</div>`; };

@@ -6,6 +6,7 @@
 | | ไม่มีเน็ต | มีเน็ต |
 |---|---|---|
 | ค้นคำ คำอ่าน ความหมาย ประโยคตัวอย่าง | ✓ | ✓ |
+| ลำดับขีดตัวจีนและญี่ปุ่น | ✓ | ✓ |
 | ประโยคจำเป็น 101 ประโยค | ✓ | ✓ |
 | อ่านตัวหนังสือจากรูป | ✓ | ✓ |
 | แปลทีละคำในประโยค | ✓ | ✓ |
@@ -26,7 +27,7 @@ push ขึ้น GitHub แล้วไปที่ Settings → Pages → Depl
 
 ## แก้อะไรที่ไหน
 - `data/phrases.json` ประโยคจำเป็น เรียงเป็น [หมวด, ไทย, อังกฤษ, จีน, ญี่ปุ่น, คำอ่านคานะ, พินอิน, ตัวเต็ม, เกาหลี, คานะตามเสียงพูด (ใส่เฉพาะที่จำเป็น)] แถวที่ช่องหมวดว่าง ("") จะใช้เป็นประโยคตัวอย่างอย่างเดียว
-- `app.js` หน้าจอ, `nlp.js` ตัดคำและค้นพจนานุกรม, `thairead.js` คำอ่านไทย, `pattern.js` รูปประโยคที่แปลได้โดยไม่ใช้เน็ต (เพิ่มประโยคหรือคำตรงนี้ได้), `typo.js` เดาคำพิมพ์ผิด, `style.css` สี
+- `app.js` หน้าจอ, `nlp.js` ตัดคำและค้นพจนานุกรม, `thairead.js` คำอ่านไทย, `pattern.js` รูปประโยคที่แปลได้โดยไม่ใช้เน็ต (เพิ่มประโยคหรือคำตรงนี้ได้), `typo.js` เดาคำพิมพ์ผิด, `strokes.js` ลำดับขีด, `style.css` สี
 - แก้โค้ดแล้วให้เปลี่ยนเลข `SHELL` ใน `sw.js` ถ้าแก้ไฟล์ใน `data/` (ยกเว้น `phrases.json`) ให้เปลี่ยน `ln-data-2` ทั้งใน `sw.js` และ `app.js` ไม่งั้นเครื่องที่เก็บไว้แล้วจะไม่อัปเดต
 
 ## ที่มาของข้อมูล
@@ -34,4 +35,6 @@ push ขึ้น GitHub แล้วไปที่ Settings → Pages → Depl
 - เกาหลี (`ko.json`, `kol.json`, `thko.json`, `erko.json`): Langle / Wiktionary (CC BY-SA 4.0) ความหมายไทยของคำที่ใช้บ่อยเขียนเพิ่มด้วย AI ที่เหลือแปลต่อจากอังกฤษ
 - `data/ex.json`: [Tatoeba](https://tatoeba.org) [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/) ตัวเลขท้ายแต่ละแถวคือรหัสประโยคอังกฤษใน Tatoeba
 - `data/rad.json`: [Make Me a Hanzi](https://github.com/skishore/makemeahanzi) / Unihan / CJKlib (LGPL-3.0)
+- `data/s/zh*.json` ลำดับขีดจีน: [Make Me a Hanzi](https://github.com/skishore/makemeahanzi) จากฟอนต์ Arphic แปลงพิกัดและตัดไฟล์ใหม่ เผยแพร่ภายใต้ Arphic Public License (`data/s/ARPHICPL.txt`)
+- `data/s/ja*.json` ลำดับขีดญี่ปุ่น: [KanjiVG](https://kanjivg.tagaini.net) © Ulrich Apel ดัดแปลงและเผยแพร่ต่อภายใต้ [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)
 - `vendor/`, `lang/`: Tesseract.js และ Tesseract (Apache-2.0)

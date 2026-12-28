@@ -139,3 +139,19 @@ mark{border:0;color:var(--g);font-weight:600}
 .inst:has(.arrow){padding-bottom:62px}
 @media(prefers-reduced-motion:no-preference){.arrow svg{animation:pt .9s ease-in-out infinite alternate}@keyframes pt{to{transform:translateY(-10px)}}}
 .guess{margin:12px 0 0;padding:10px 14px;background:var(--tint);border-radius:8px;font-size:17px}.guess .lnk{display:block;min-height:36px}
+
+/* ลำดับขีด */
+.stk{--now:#c8321f}@media(prefers-color-scheme:dark){.stk{--now:#ff8a75}}
+.stk svg{display:block;width:100%;background:var(--card);border:1px solid var(--line);border-radius:6px}
+.stk .grid{stroke:var(--line);stroke-width:.6%;stroke-dasharray:3% 2%;fill:none}
+.stk .f.no{fill:var(--line)}.stk .f.yes{fill:var(--ink)}.stk .f.now{fill:var(--now)}
+.stk .l,.stk .ink{fill:none;stroke-width:6;stroke-linecap:round;stroke-linejoin:round}
+.stk .l.no{stroke:var(--line)}.stk .l.yes{stroke:var(--ink)}.stk .l.now{stroke:var(--now)}
+.stk .ink{stroke:var(--now)}.stk .ink.zh{stroke-width:210}
+.stk .dot{fill:var(--y)}
+.stk-m{display:grid;grid-template-columns:minmax(0,190px) 1fr;gap:16px;align-items:center}
+.stk-s{display:grid;grid-template-columns:repeat(auto-fill,minmax(66px,1fr));gap:8px;margin-top:12px}
+.stk-s button{padding:0;font-size:14px;color:var(--sub);line-height:1.6}.stk-s .on svg{border-color:var(--now)}
+.stk-t{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.stk-t button{min-width:48px;height:48px;font-size:25px;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+.stk-t .on{border-color:var(--g);background:var(--tint)}
