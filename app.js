@@ -1,3 +1,4 @@
+import { dist } from './typo.js';
 import * as N from './nlp.js';
 import { place, open as openInstall } from './install.js';
 const $ = s => document.querySelector(s);
@@ -331,7 +332,7 @@ $('#file').onchange = async e => {
 };
 async function read(img, l, onp, area) {
   if (!window.Tesseract) await new Promise((ok, no) => document.head.append(el('script', { src: 'vendor/tesseract.min.js', onload: ok, onerror: no })));
-  await N.needFor(l, 'th');
+  await N.needFor(l, 'th'); await N.need('phrases').catch(() => {});
   const at = p => new URL(p, location.href).href, langs = l === 'th' ? 'tha' : OCR[l] + '+tha';
   if (wl !== l) { await worker?.terminate(); wl = null;
     worker = await Tesseract.createWorker(langs, 1, { workerPath: at('vendor/worker.min.js'), corePath: at('vendor/tesseract-core-simd-lstm.wasm.js'), langPath: at('lang').replace(/\/$/, ''), workerBlobURL: false, cacheMethod: 'none', logger: m => m.status === 'recognizing text' && window.__p?.(m.progress) }); wl = l; }
@@ -339,49 +340,114 @@ async function read(img, l, onp, area) {
   const draw = () => { const c = el('canvas', { width: Math.round(w * k), height: Math.round(h * k) }); c.getContext('2d', { willReadFrequently: true }).drawImage(img, W * ax, H * ay, w, h, 0, 0, c.width, c.height); return c; };
   // อ่าน 2 แบบ: ลบเงาก่อน (รูปหนังสือ/เมนู) กับภาพเดิม (ป้ายตัวใหญ่ ตัวขาวพื้นเข้ม) แล้วเอาบรรทัดที่อ่านชัดกว่า
   const same = c => c, passes = [[same, '3'], [same, '6'], [noShadow, area ? '6' : '11']]; let found = [], step = 0;
-  window.__p = p => onp(Math.min(1, ([0, .45, .5][step] + p * (step === 1 ? .05 : .45))));
+  window.__p = p => onp(Math.min(1, [0, .35, .4, .7][step] + p * [.35, .05, .3, .28][step]));
   for (const [prep, psm] of passes) {
     if (step === 1 && found.length) { step++; continue; } // โหมด 6 ใช้เฉพาะตอนโหมด 3 หาไม่เจอ (ป้ายสั้นๆ)
     await worker.setParameters({ tessedit_pageseg_mode: psm, preserve_interword_spaces: '0' });
     const { data } = await worker.recognize(prep(draw()), {}, { blocks: true, text: false });
-    for (const n of clean(data, l)) {
-      const hit = found.filter(o => { const y = Math.min(o.b.y1, n.b.y1) - Math.max(o.b.y0, n.b.y0), x = Math.min(o.b.x1, n.b.x1) - Math.max(o.b.x0, n.b.x0); return x > 0 && y > .5 * Math.min(o.b.y1 - o.b.y0, n.b.y1 - n.b.y0); });
-      if (hit.reduce((q, o) => q + o.score, 0) * 1.08 < n.score) found = [...found.filter(o => !hit.includes(o)), n];
-    }
+    found = merge(found, clean(data, l), 1.08);
     step++;
   }
+  found = await closer2(found);
   found.sort((a, b) => a.b.y0 - b.b.y0); if (l === 'en') found = tidyEn(found);
   return found.map(o => o.t).join('\n');
+  // รอบสุดท้าย: รู้แล้วว่าข้อความอยู่ตรงไหนและเอียงเท่าไร ตัดเฉพาะส่วนนั้นจากรูปเต็ม หมุนให้ตรง ขยาย แล้วอ่านใหม่
+  async function closer2(ls) {
+    const many = ls.filter(o => o.n > 1), base = many.length ? many : ls; if (!base.length) return ls;
+    const mid = (v, q = .5) => [...v].sort((a, b) => a - b)[Math.floor((v.length - 1) * q)], ang = mid(base.map(o => o.a)), hh = mid(base.map(o => o.h));
+    const grp = base.filter(o => Math.abs(o.a - ang) < .07 && o.h < hh * 1.8 && o.h > hh * .5); if (!grp.length || Math.abs(ang) > .6 || (hh > 40 && Math.abs(ang) < .03)) return ls; // ตัวใหญ่และตรงอยู่แล้ว ไม่ต้องอ่านซ้ำ
+    // พิกัดหลังหมุนให้ตรง
+    const cs = Math.cos(ang), sn = Math.sin(ang), rot = (x, y) => [x * cs + y * sn, -x * sn + y * cs], pts = grp.map(o => ({ m: rot((o.b.x0 + o.b.x1) / 2, (o.b.y0 + o.b.y1) / 2), w: (o.b.x1 - o.b.x0) / 2 }));
+    const x0 = Math.min(...pts.map(p => p.m[0] - p.w)) - hh * 6, x1 = Math.max(...pts.map(p => p.m[0] + p.w)) + hh * 4, y0 = Math.min(...pts.map(p => p.m[1])) - hh * 4, y1 = Math.max(...pts.map(p => p.m[1])) + hh * 4;
+    const z = Math.min(38 / hh, 2400 / Math.max(x1 - x0, y1 - y0)), c = el('canvas', { width: Math.round((x1 - x0) * z), height: Math.round((y1 - y0) * z) }), g = c.getContext('2d', { willReadFrequently: true });
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high';
+    g.scale(z, z); g.translate(-x0, -y0); g.rotate(-ang); g.scale(k, k); g.drawImage(img, W * ax, H * ay, w, h, 0, 0, w, h); g.setTransform(1, 0, 0, 1, 0, 0);
+    await worker.setParameters({ tessedit_pageseg_mode: '11' });
+    noShadow(c, Math.round(hh * z * .8)); let fresh = await again(), edge = -1e9;
+    // บรรทัดเริ่มตรงแนวเดียวกัน: ลบของที่อยู่ซ้ายแนวนั้น (ซองขนม นิ้ว ขอบโต๊ะ) แล้วอ่านอีกที ตัวแรกของบรรทัดจะไม่หาย
+    const L = fresh.filter(o => o.n > 1).map(o => o.b.x0).sort((a, b) => a - b), e = hh * z, row = L.map(v => L.filter(u => Math.abs(u - v) < e * .8).length), top = Math.max(0, ...row);
+    if (top >= 3) { edge = L[row.indexOf(top)]; g.fillStyle = '#fff'; g.fillRect(0, 0, Math.max(0, edge - e * .45), c.height); await worker.setParameters({ tessedit_pageseg_mode: '6' }); const more = await again(); fresh = merge(fresh, more, 1);
+      // บรรทัดไหนยังขาดคำหน้า อ่านเฉพาะบรรทัดนั้นตั้งแต่แนวซ้ายสุด
+      await worker.setParameters({ tessedit_pageseg_mode: '7' });
+      for (const o of fresh.filter(o => o.b.x0 > edge + e * 1.2 && o.b.x0 < edge + e * 9).slice(0, 6)) {
+        const X = Math.max(0, edge - e * .4), Y = Math.max(0, o.b.y0 - e * .35), w2 = Math.min(c.width, o.b.x1 + e * .8) - X, h2 = o.b.y1 - o.b.y0 + e * .7, m = Math.round(e * .6), q = el('canvas', { width: Math.round(w2 + 2 * m), height: Math.round(h2 + 2 * m) }), qg = q.getContext('2d');
+        qg.fillStyle = '#fff'; qg.fillRect(0, 0, q.width, q.height); qg.drawImage(c, X, Y, w2, h2, m, m, w2, h2);
+        const best = (await again(q)).sort((a, b) => b.score - a.score)[0]; if (best && best.score > o.score) { o.t = best.t; o.score = best.score; o.n = best.n; o.b = { ...o.b, x0: X + best.b.x0 - m }; }
+      }
+      edge = edge / z + x0; }
+    for (const n of fresh) { const cx = (n.b.x0 + n.b.x1) / 2 / z + x0, cy = (n.b.y0 + n.b.y1) / 2 / z + y0; n.r = { x: cx, y: cy, w: (n.b.x1 - n.b.x0) / 2 / z, h: (n.b.y1 - n.b.y0) / 2 / z }; }
+    const old = ls.filter(o => { const [x, y] = rot((o.b.x0 + o.b.x1) / 2, (o.b.y0 + o.b.y1) / 2), ow = (o.b.x1 - o.b.x0) / 2, hit = fresh.filter(n => Math.abs(n.r.y - y) < hh * .8 && Math.abs(n.r.x - x) < n.r.w + ow); if (!hit.length) return true;
+      if (hit.reduce((q, n) => q + n.score, 0) * 1.1 >= o.score) return false; hit.forEach(n => (n.dead = true)); return true; });
+    const back = fresh.filter(n => !n.dead).map(n => ({ ...n, b: { x0: n.r.x * cs - n.r.y * sn - n.r.w, x1: n.r.x * cs - n.r.y * sn + n.r.w, y0: n.r.x * sn + n.r.y * cs - n.r.h, y1: n.r.x * sn + n.r.y * cs + n.r.h } }));
+    // มีย่อหน้าชัดแล้ว: คำเดี่ยวที่เอียงคนละทาง (เศษจากซองขนม ป้าย ของรอบๆ) ไม่ต้องเอา
+    return [...old.filter(o => grp.length < 3 || o.n > 1 || (Math.abs(o.a - ang) < .07 && rot(o.b.x1, (o.b.y0 + o.b.y1) / 2)[0] > edge)), ...back];
+    async function again(q = c) { const { data } = await worker.recognize(q, {}, { blocks: true, text: false }); return clean(data, l); }
+  }
+}
+// รวมผลอ่านสองรอบ: บรรทัดที่ทับกันเอาอันที่อ่านได้ชัดและครบกว่า
+function merge(found, news, bias) {
+  for (const n of news) {
+    const hit = found.filter(o => { const y = Math.min(o.b.y1, n.b.y1) - Math.max(o.b.y0, n.b.y0), x = Math.min(o.b.x1, n.b.x1) - Math.max(o.b.x0, n.b.x0); return x > 0 && y > .5 * Math.min(o.b.y1 - o.b.y0, n.b.y1 - n.b.y0); });
+    if (hit.reduce((q, o) => q + o.score, 0) * bias < n.score) found = [...found.filter(o => !hit.includes(o)), n];
+  }
+  return found;
 }
 // เก็บกวาดผลอ่านภาษาอังกฤษ: ตัดเศษตัวอักษรหัวท้าย และเศษคำเดี่ยวจากพื้นหลัง
 const TINY = new Set('a i to of in on at is it we he me my no so up us or if by do go an as am be hi ok tv uk vs'.split(' '));
 const rankEn = w => { const k = N.findKey(w, 'en'); return k && N.data.en[k] ? N.data.en[k][2] : 1e6; };
+// ตัวเล็กหลุดไปบ้าง (Nice meet you) ถ้าตัวอักษรที่เหลือเรียงตรงกับประโยคที่รู้จัก เติมให้เต็ม; ประโยคปฏิเสธไม่เติม
+function whole(t) {
+  const bare = x => x.toLowerCase().replace(/\b10\b/g, 'to').replace(/[^a-z]/g, ''), a = bare(t); if (a.length < 9) return t;
+  for (const p of N.data.phrases || []) { const b = bare(p[2]), miss = b.length - a.length; if (miss < 0 || miss > 3 || /n't|\bnot?\b|allerg/i.test(p[2] + t)) continue; let i = 0; for (const ch of b) if (ch === a[i]) i++; if (i === a.length) return p[2]; }
+  return t;
+}
 function tidyEn(ls) {
   for (const o of ls) {
-    let t = o.t.replace(/^[^A-Za-z0-9$£€"']+/, '');
+    let t = o.t.replace(/^[^A-Za-z0-9$£€"']+/, '').replace(/^\d\s+(?=[A-Z][a-z]+ [a-z])/, '');
     t = t.split(' ').filter(w => { const x = w.replace(/[^A-Za-z]/g, ''); return !x || x.length > 2 || TINY.has(x.toLowerCase()); }).join(' ');
     // หลังจบประโยค ถ้าไม่ได้ขึ้นต้นประโยคใหม่จริงๆ ให้ตัดทิ้ง เช่น "you. (lug"  "today? 815"
     t = t.replace(/([.!?])\s+(?![A-Z][A-Za-z']*(?:\s|[,.!?]))[^.!?]*$/, '$1');
-    o.t = t.replace(/\s*[(\[{][^)\]}]*$/, '').trim();
+    o.t = whole(t.replace(/\s*[(\[{][^)\]}]*$/, '').trim());
   }
   ls = ls.filter(o => /[A-Za-z]{2}/.test(o.t));
+  ls = ls.filter((o, i) => !ls.slice(0, i).some(p => p.t === o.t && Math.abs(p.b.y0 - o.b.y0) < 1.2 * (o.b.y1 - o.b.y0))); // บรรทัดเดียวกันที่อ่านได้ซ้ำ
   const real = ls.filter(o => o.t.split(' ').length > 1).length;
   // มีประโยคเต็มอยู่แล้ว: คำเดี่ยวต้องเป็นคำที่ใช้กันจริง
   return real < 2 ? ls : ls.filter(o => o.t.includes(' ') || rankEn(o.t.replace(/[^A-Za-z']/g, '')) < 9000);
 }
-// หารความสว่างแต่ละจุดด้วยค่าเฉลี่ยรอบๆ: เงาหายไป เหลือแต่ตัวหนังสือ
-function noShadow(c) {
-  const g = c.getContext('2d'), d = g.getImageData(0, 0, c.width, c.height), p = d.data, W = c.width, H = c.height, y = new Uint8Array(W * H), S = new Uint32Array((W + 1) * (H + 1)), R = Math.max(12, Math.round(Math.max(W, H) / 90));
+// หาสีกระดาษรอบๆ แต่ละจุด (ขยายส่วนสว่างแล้วหดกลับ) แล้วหารออก: เงาหายไปแม้ขอบเงาจะคมและพาดทับตัวหนังสือ
+function noShadow(c, R = Math.max(10, Math.round(Math.max(c.width, c.height) / 110))) {
+  const g = c.getContext('2d'), d = g.getImageData(0, 0, c.width, c.height), p = d.data, W = c.width, H = c.height, y = new Uint8Array(W * H);
   for (let i = 0; i < W * H; i++) y[i] = (p[i * 4] * 77 + p[i * 4 + 1] * 150 + p[i * 4 + 2] * 29) >> 8;
-  for (let r = 0; r < H; r++) { let q = 0; for (let x = 0; x < W; x++) { q += y[r * W + x]; S[(r + 1) * (W + 1) + x + 1] = S[r * (W + 1) + x + 1] + q; } }
-  for (let r = 0; r < H; r++) { const t = Math.max(0, r - R) * (W + 1), u = Math.min(H, r + R + 1) * (W + 1), n = (u - t) / (W + 1);
-    for (let x = 0; x < W; x++) { const a = Math.max(0, x - R), b = Math.min(W, x + R + 1), m = (S[u + b] - S[t + b] - S[u + a] + S[t + a]) / ((b - a) * n), i = (r * W + x) * 4;
-      p[i] = p[i + 1] = p[i + 2] = Math.max(0, Math.min(255, (y[r * W + x] / Math.max(m, 1) - .6) * 797)); } }
+  const sweep = (src, max) => { // ค่ามากสุด/น้อยสุดในหน้าต่าง 2R+1 (van Herk) แนวนอนแล้วแนวตั้ง
+    const f = max ? Math.max : Math.min, K = 2 * R + 1, edge = max ? 0 : 255;
+    const line = (n, get, put) => { const N2 = n + 2 * R, m = Math.ceil(N2 / K) * K, a = line.a, u = line.u, v = line.v;
+      for (let i = 0; i < m; i++) a[i] = i >= R && i < n + R ? get(i - R) : edge;
+      for (let i = 0; i < m; i++) u[i] = i % K ? f(u[i - 1], a[i]) : a[i];
+      for (let i = m - 1; i >= 0; i--) v[i] = (i + 1) % K ? f(v[i + 1], a[i]) : a[i];
+      for (let i = 0; i < n; i++) put(i, f(v[i], u[i + K - 1])); };
+    const L = Math.max(W, H) + 4 * K; line.a = new Uint8Array(L); line.u = new Uint8Array(L); line.v = new Uint8Array(L);
+    const t = new Uint8Array(W * H), o = new Uint8Array(W * H);
+    for (let r = 0; r < H; r++) { const q = r * W; line(W, i => src[q + i], (i, x) => (t[q + i] = x)); }
+    for (let x = 0; x < W; x++) line(H, i => t[i * W + x], (i, z) => (o[i * W + x] = z));
+    return o; };
+  const bg = sweep(sweep(y, true), false);
+  for (let i = 0; i < W * H; i++) p[i * 4] = p[i * 4 + 1] = p[i * 4 + 2] = Math.max(0, Math.min(255, (y[i] / Math.max(bg[i], 1) - .45) * 510));
   g.putImageData(d, 0, 0); return c;
+}
+// คำแรกอ่านไม่ชัด (fPreasure to meet you): ดูสองคำถัดไป ถ้าตรงกับประโยคที่รู้จักและตัวอักษรใกล้กัน ใช้คำนั้น
+let after;
+function mend(ws) {
+  const low = x => x.toLowerCase().replace(/[^a-z']/g, '');
+  if (!after && N.data.phrases) { after = {}; for (const p of N.data.phrases) { const w = p[2].split(/\s+/).map(low); for (let i = 0; i + 2 < w.length; i++) (after[w[i + 1] + ' ' + w[i + 2]] ||= new Set()).add(w[i]); } }
+  for (let i = 0; i + 2 < ws.length; i++) { const w = ws[i], x = low(w.text); if (x.length < 5 || w.confidence > 60 || w.confidence < 15 || ws[i + 1].confidence < 85 || ws[i + 2].confidence < 85) continue;
+    const c = [...(after?.[low(ws[i + 1].text) + ' ' + low(ws[i + 2].text)] || [])].filter(y => y.length > 4 && dist(x, y, y.length > 6 ? 2 : 1) < 9);
+    if (c.length === 1) { const up = !ws.slice(0, i).some(q => q.confidence > 80 && /^[A-Za-z']+$/.test(q.text)); w.text = up ? c[0][0].toUpperCase() + c[0].slice(1) : c[0]; w.confidence = 85; } }
 }
 function clean(data, l) {
   const out = [], cjk = l === 'zh' || l === 'ja', mine = SCRIPT[l];
   for (const b of data.blocks || []) for (const p of b.paragraphs) for (const ln of p.lines) {
+    if (l === 'en') mend(ln.words);
     // เก็บเฉพาะคำที่เป็นภาษานั้นและอ่านได้มั่นใจพอ
     const ws = ln.words.filter(x => { const t = x.text; if (l !== 'th' && SCRIPT.th.test(t)) return false; if (/^[\d.,:%/-]+$/.test(t)) return x.confidence > 80; if (!mine.test(t)) return false; if (l !== 'en') return x.confidence > 35;
       const w = t.replace(/^[^A-Za-z]+|[^A-Za-z]+$/g, ''); return x.confidence > (N.findKey(w, 'en') || w.includes("'") ? 60 : 88) && w.length > 0; });
@@ -392,7 +458,7 @@ function clean(data, l) {
     if (l !== 'en' && all.length < 2 && conf < 80) continue;
     // เกาหลี: ตัวอ่านแยกเป็นพยางค์ เว้นวรรคเฉพาะที่ห่างกันจริง
     const gap = (a, b) => l !== 'ko' || !a.bbox || b.bbox.x0 - a.bbox.x1 > (ln.bbox.y1 - ln.bbox.y0) * .18 ? ' ' : '';
-    const t = ws.reduce((q, x, i) => q + (i && !cjk && l !== 'th' ? gap(ws[i - 1], x) : '') + x.text, '').replace(/\s*[(\[{]\s*$/, '').replace(/([.!?])\s+[.,]$/, '$1').trim(); if (t) out.push({ t: l === 'en' ? t.replace(/\bI's\b/g, "It's").replace(/\bHOW\b(?= [a-z])/, 'How') : t, b: ln.bbox, score: core.reduce((q, x) => q + x.confidence * x.text.length, 0) });
+    const t = ws.reduce((q, x, i) => q + (i && !cjk && l !== 'th' ? gap(ws[i - 1], x) : '') + x.text, '').replace(/\s*[(\[{]\s*$/, '').replace(/([.!?])\s+[.,]$/, '$1').trim(); if (t) out.push({ t: l === 'en' ? t.replace(/\bI's\b/g, "It's").replace(/\bHOW\b(?= [a-z])/, 'How') : t, b: { ...ln.bbox, x0: ws[0].bbox.x0, x1: ws[ws.length - 1].bbox.x1 }, n: core.length, a: ln.baseline ? Math.atan2(ln.baseline.y1 - ln.baseline.y0, ln.baseline.x1 - ln.baseline.x0) : 0, h: Math.max(...core.map(x => x.bbox.y1 - x.bbox.y0)), score: core.reduce((q, x) => q + x.confidence * x.text.length, 0) });
   }
   return out;
 }
