@@ -9,7 +9,7 @@ let from = store.get('from', 'th'), to = store.get('to', 'ja'), saved = store.ge
 function el(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) k === 'lang' ? e.setAttribute('lang', v) : k.startsWith('on') ? e.addEventListener(k.slice(2), v) : (e[k] = v);
-  e.append(...kids.flat().filter(x => x || x === 0)); return e;
+  e.append(...kids.flat().filter(Boolean)); return e;
 }
 const opts = s => Object.entries(LANG).forEach(([k, v]) => s.append(el('option', { value: k, textContent: v })));
 [$('#from'), $('#to'), $('#phl')].forEach(opts);
@@ -64,6 +64,11 @@ function wordsBlock(text, a, b) {
 }
 
 // ---- หน้าคำศัพท์ ----
+const ICON = { say: 'M4 9v6h4l5 4V5L8 9H4zm12.5-1.5a6 6 0 0 1 0 9M19 5a9.5 9.5 0 0 1 0 14' };
+const sayBtn = (t, l) => { const b = el('button', { className: 'say', ariaLabel: 'ฟังเสียง', onclick: e => { e.stopPropagation(); say(t, l); } }); b.innerHTML = `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICON.say}"/></svg>`; return b; };
+const title = (t, n) => el('h2', {}, t, n && el('span', { className: 'n', textContent: n > 999 ? '999+' : n }));
+const trCache = store.get('tr', {});
+
 async function word(k, l, surface = k, back) {
   await N.needFor(l, 'th'); const again = () => word(k, l, surface, back);
   if (l === 'th') { // คำไทย: แสดงคำแปลทั้ง 3 ภาษา
@@ -71,35 +76,68 @@ async function word(k, l, surface = k, back) {
     return show($('#word'), closer(back), el('div', { className: 'sign' }, el('div', { className: 'head' }, el('div', { className: 'h', textContent: k }))),
       ['en', 'zh', 'ja'].map(x => (N.data.th[k][1][x] || []).length ? [el('h2', { textContent: LANG[x] }), el('div', {}, N.data.th[k][1][x].map(w => wordRow(w, x, again)))] : []).flat());
   }
-  const e = N.data[l][k]; if (!e) return;
-  const rd = N.reading(k, l), en = l === 'en' ? '' : e[2];
-  const extra = [];
-  if (l === 'zh') { if (e[4] && e[4] !== k) extra.push(`ตัวเต็ม ${e[4]}`); if (e[5]?.length) extra.push(`อ่านได้อีก ${e[5].join(', ')}`); if (e[6]?.length) extra.push(`ลักษณนาม ${e[6].map(x => x.replace(/^.*\|/, '')).join(', ')}`); }
-  if (l === 'ja' && e[5]?.length) extra.push(`เขียนได้อีกแบบ ${e[5].join(', ')}`);
-  if (surface !== k) extra.push(`ในประโยคเขียนว่า ${surface}`);
-  const exBox = el('div', {}, el('p', { className: 'note', textContent: 'กำลังหาประโยคตัวอย่าง…' }));
-  const m = N.gloss(k, l, 'th').slice(0, 3).join(', ') || en;
-  show($('#word'), closer(back),
-    el('div', { className: 'sign' }, el('div', { className: 'head' }, el('div', { className: 'h', lang: l, textContent: k }), rd && el('p', { className: 'rd', textContent: rd }), extra.length && el('p', { className: 'note', lang: l, textContent: extra.join(' · ') })),
-      el('div', { className: 'in' }, el('div', { className: 'tools' }, el('button', { textContent: 'ฟังเสียง', onclick: () => say(k, l) }), el('button', { textContent: 'โชว์ตัวใหญ่', onclick: () => enlarge(k, l, m) }), star({ t: k, l, r: rd, m, w: 1 })))),
-    el('h2', { textContent: 'ความหมาย' }),
-    e[1].length ? el('ol', {}, e[1].map(s => el('li', {}, s[1] + ' ', el('i', { textContent: POS[s[0]] || '' })))) : el('p', { className: 'note', textContent: 'ยังไม่มีความหมายภาษาไทย' }),
-    en && el('p', { className: 'note', lang: 'en', textContent: en }),
-    ...(l === 'zh' && k.length > 1 ? [el('h2', { textContent: 'แยกทีละตัว' }), el('div', {}, [...k].filter(c => N.data.zh[c]).map(c => wordRow(c, 'zh', again)))] : []),
-    el('h2', { textContent: 'ประโยคตัวอย่าง' }), exBox);
-  if (l !== 'ja') await N.need('ex').catch(() => {});
-  const forms = l === 'en' ? [k, ...Object.keys(N.data.enl).filter(x => N.data.enl[x] === k)] : [...new Set([k, l === 'ja' ? surface : k])];
-  const { own, big } = N.examples(k, l, forms); let n = 0;
-  const list = el('div', {}, own.slice(0, 6).map(p => phraseRow(p, l)));
-  const more = el('button', { className: 'btn', textContent: 'ดูประโยคเพิ่ม', onclick: add });
-  function add() {
-    list.append(...big.slice(n, n += 10).map(x => { const [f, s] = l === 'zh' ? x : [x[1], x[0]];
-      return el('button', { className: 'row', onclick: () => { $('#word').close(); tab('tr'); setLang(l, 'th'); $('#in').value = f; run(); scrollTo(0, 0); } },
-        el('span', { className: 'f', lang: l }, hi(f, forms, l)), l === 'zh' && el('span', { className: 'r', textContent: N.readLine(f, 'zh') }), el('span', { className: 'm', lang: l === 'zh' ? 'en' : 'zh', textContent: s })); }));
-    more.hidden = n >= big.length;
+  if (N.data[l][k]) show($('#word'), closer(back), entry(k, l, surface, again));
+}
+
+function entry(k, l, surface, again) {
+  const e = N.data[l][k], rd = N.reading(k, l), en = l === 'en' ? '' : e[2], m = N.gloss(k, l, 'th').slice(0, 3).join(', ') || en;
+  const trad = l === 'zh' && e[4] && e[4] !== k ? e[4] : '', facts = [];
+  if (l === 'zh' && e[5]?.length) facts.push(`อ่านได้อีก ${e[5].join(', ')}`);
+  if (l === 'zh' && e[6]?.length) facts.push(`ลักษณนาม ${e[6].map(x => x.replace(/^.*\|/, '')).join(', ')}`);
+  if (l === 'ja' && e[5]?.length) facts.push(`เขียนได้อีกแบบ ${e[5].join(', ')}`);
+  if (surface !== k) facts.push(`ในประโยคเขียนว่า ${surface}`);
+  const exBox = el('div', {}, title('ประโยคตัวอย่าง'), el('p', { className: 'note', textContent: 'กำลังหา…' })), chBox = el('div'), cpBox = el('div');
+  const chars = l === 'en' ? [] : [...new Set([...k].filter(N.isKanji))];
+  const root = el('div', {},
+    el('div', { className: 'sign' }, el('div', { className: 'in entry' },
+      el('div', { className: 'top' }, el('div', {}, el('span', { className: 'h', lang: l, textContent: k }), trad && el('span', { className: 'trad', lang: 'zh-Hant', textContent: `【${trad}】` })), sayBtn(k, l)),
+      rd && el('p', { className: 'rd', textContent: rd }), facts.length && el('p', { className: 'note', lang: l, textContent: facts.join(' · ') }),
+      e[1].length ? el('ol', { className: 'mean' }, e[1].map(s => el('li', {}, s[1] + ' ', el('i', { textContent: POS[s[0]] || '' })))) : el('p', { className: 'note', textContent: 'ยังไม่มีความหมายภาษาไทย' }),
+      en && el('p', { className: 'note', lang: 'en', textContent: en }),
+      el('div', { className: 'tools' }, el('button', { textContent: 'โชว์ตัวใหญ่', onclick: () => enlarge(k, l, m) }), star({ t: k, l, r: rd, m, w: 1 })))),
+    exBox, cpBox, chBox);
+  fill(); return root;
+
+  async function fill() {
+    await N.need('phrases', 'rad', ...(l === 'ja' ? [] : ['ex'])).catch(() => {});
+    if (chars.length && N.data.rad) {
+      chBox.append(title('ส่วนประกอบตัวอักษร'), el('div', {}, chars.map(c => {
+        const [r, parts] = N.data.rad[c] || ['', ''], g = N.data[l][c];
+        return el('button', { className: 'row ch', disabled: !g || c === k, onclick: () => word(c, l, c, again) }, el('b', { lang: l, textContent: c }),
+          el('span', {}, el('span', { className: 'm', textContent: (g && N.gloss(c, l, 'th').slice(0, 3).join(', ')) || g?.[2] || '' }), r && el('span', { className: 'r', lang: l, textContent: `หมวดนำ ${r}` + ([...parts].length > 1 ? `  ·  ${[...parts].join(' + ')}` : '') })));
+      })));
+    }
+    const cps = N.compounds(k, l); let ci = 0;
+    if (cps.length) { const list = el('div'), more = el('button', { className: 'btn', textContent: 'ดูคำเพิ่ม', onclick: addC });
+      function addC() { list.append(...cps.slice(ci, ci += 8).map(w => compRow(w, k, l, again))); more.hidden = ci >= cps.length; }
+      addC(); cpBox.append(title(l === 'en' ? 'วลีที่มีคำนี้' : 'คำประสม', cps.length), list, more); }
+    const forms = l === 'en' ? [k, ...Object.keys(N.data.enl).filter(x => N.data.enl[x] === k)] : [...new Set([k, l === 'ja' ? surface : k])];
+    if (!N.data.phrases) return exBox.replaceChildren(title('ประโยคตัวอย่าง'), el('p', { className: 'note', textContent: 'โหลดประโยคตัวอย่างไม่ได้ ลองต่อเน็ตอีกครั้ง' }));
+    const { own, big } = N.examples(k, l, forms), c = N.COL[l];
+    const all = [...own.map(p => ({ f: p[c], r: N.phraseReading(p, l), th: p[1], trad: l === 'zh' ? p[7] : '' })),
+      ...big.map(x => l === 'zh' ? { f: x[0], en: x[1], trad: x[3] } : { f: x[1], alt: x[0] })];
+    let n = 0; const list = el('div'), more = el('button', { className: 'btn', textContent: 'ดูประโยคเพิ่ม', onclick: add });
+    function add() { const step = n ? 10 : Math.max(5, Math.min(10, own.length)); list.append(...all.slice(n, n += step).map(x => exRow(x, forms, l))); more.hidden = n >= all.length; }
+    add(); exBox.replaceChildren(title('ประโยคตัวอย่าง', all.length), all.length ? list : el('p', { className: 'note', textContent: 'ยังไม่มีประโยคตัวอย่างของคำนี้' }), more);
   }
-  add();
-  exBox.replaceChildren(own.length || big.length ? list : el('p', { className: 'note', textContent: 'ยังไม่มีประโยคตัวอย่างของคำนี้' }), more);
+}
+// ประโยคตัวอย่าง: ตัวย่อ [ตัวเต็ม] พินอิน คำแปลไทย
+function exRow(x, forms, l) {
+  const th = x.th || trCache[x.f], box = el('div', { className: 'th', textContent: th || '' });
+  const toTr = () => { $('#word').close(); tab('tr'); setLang(l, 'th'); $('#in').value = x.f; run(); };
+  if (!th) box.append(el('button', { className: 'lnk', textContent: 'แปลไทย (ใช้เน็ต)', onclick: async ev => { const b = ev.target; b.textContent = 'กำลังแปล…'; b.disabled = true;
+    try { const t = await online(x.f, l, 'th'); trCache[x.f] = t; store.set('tr', trCache); box.textContent = t; } catch { b.textContent = 'แปลไม่ได้ตอนนี้ กดลองใหม่'; b.disabled = false; } } }));
+  return el('div', { className: 'ex' }, sayBtn(x.f, l), el('div', {},
+    el('button', { className: 'f', lang: l, title: 'แยกคำในประโยคนี้', onclick: toTr }, hi(x.f, forms, l)),
+    x.trad && el('div', { className: 'tr2', lang: 'zh-Hant', textContent: `[${x.trad}]` }),
+    l !== 'en' && el('div', { className: 'r', textContent: x.r || N.readLine(x.f, l) }), box,
+    (x.en || x.alt) && el('div', { className: 'm', lang: x.en ? 'en' : 'zh', textContent: x.en || x.alt })));
+}
+function compRow(w, k, l, back) {
+  const i = w.indexOf(k), e = N.data[l][w], trad = l === 'zh' && e[4] && e[4] !== w ? `【${e[4]}】` : '';
+  return el('button', { className: 'row', onclick: () => word(w, l, w, back) }, el('span', { className: 'r', textContent: N.reading(w, l) }),
+    el('span', { className: 'f', lang: l }, w.slice(0, i), el('mark', { textContent: k }), w.slice(i + k.length), trad && el('span', { className: 'trad', lang: 'zh-Hant', textContent: trad })),
+    el('span', { className: 'm', textContent: N.gloss(w, l, 'th').slice(0, 3).join(', ') }));
 }
 function hi(s, forms, l) {
   const m = s.match(new RegExp(l === 'en' ? `\\b(${forms.map(f => f.replace(/[^\w' -]/g, '.')).join('|')})\\b` : forms[0], 'i'));
@@ -117,6 +155,7 @@ async function run() {
   try { await N.needFor(from, to); } catch { return out.replaceChildren(el('p', { className: 'note', textContent: 'โหลดพจนานุกรมไม่ได้ ต่อเน็ตแล้วกด "เก็บไว้ใช้ออฟไลน์" ก่อนนะ' })); }
   if (my !== seq) return;
   const kids = [], ph = N.matchPhrases(text, from), key = N.findKey(text, from);
+  if (key && from !== 'th' && to === 'th') return out.replaceChildren(entry(key, from, text, null)); // ค้นคำเดียว: เปิดหน้าคำศัพท์เต็มเลย
   if (ph[0]?.[0] === 1) { const p = ph.shift()[1]; kids.push(resultCard(p[N.COL[to]], to, N.phraseReading(p, to), LANG[to], text)); }
   else if (key) {
     const g = N.gloss(key, from, to, text);
@@ -127,7 +166,7 @@ async function run() {
     }
     if (from !== 'th') kids.push(el('button', { className: 'btn', style: 'margin-top:12px', textContent: 'ดูความหมายเต็มและประโยคตัวอย่าง', onclick: () => word(key, from, text) }));
   }
-  if (!key) kids.push(wordsBlock(text, from, to));
+  if (!key || ph.length && !kids.length) kids.push(wordsBlock(text, from, to));
   if (ph.length) kids.push(el('h2', { textContent: 'ประโยคใกล้เคียงที่เตรียมไว้' }), el('div', {}, ph.map(x => phraseRow(x[1], to, from))));
   out.replaceChildren(el('div', { id: 'full' }), ...kids);
 }
@@ -202,9 +241,9 @@ async function read(img, l, onp) {
 // ---- ประโยคจำเป็น / ที่บันทึก ----
 async function renderPh() {
   const l = $('#phl').value; try { await N.need('phrases'); } catch { return $('#phs').replaceChildren(el('p', { className: 'note', textContent: 'โหลดประโยคไม่ได้ ลองต่อเน็ตอีกครั้ง' })); }
-  const cs = ['ทั้งหมด', ...new Set(N.data.phrases.map(p => p[0]))];
+  const cs = ['ทั้งหมด', ...new Set(N.data.phrases.map(p => p[0]).filter(Boolean))];
   $('#cats').replaceChildren(...cs.map(c => el('button', { textContent: c, className: c === cat ? 'on' : '', onclick: () => { cat = c; renderPh(); } })));
-  $('#phs').replaceChildren(...N.data.phrases.filter(p => cat === 'ทั้งหมด' || p[0] === cat).map(p => phraseRowTh(p, l)));
+  $('#phs').replaceChildren(...N.data.phrases.filter(p => p[0] && (cat === 'ทั้งหมด' || p[0] === cat)).map(p => phraseRowTh(p, l)));
 }
 const phraseRowTh = (p, l) => el('button', { className: 'row', onclick: async () => { try { await N.needFor(l, 'th'); } catch {} N.data[l] ? phraseSheet(p, l) : enlarge(p[N.COL[l]], l, p[1]); } }, el('span', { className: 'f', textContent: p[1] }), el('span', { className: 'm', lang: l, textContent: p[N.COL[l]] }), el('span', { className: 'r', textContent: N.phraseReading(p, l) }));
 $('#phl').onchange = renderPh;
@@ -216,7 +255,7 @@ function tab(v) { document.querySelectorAll('nav button').forEach(b => b.classLi
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => tab(b.dataset.v));
 
 // ---- เก็บไว้ใช้ออฟไลน์ ----
-const CACHE = 'ln-data-1', FILES = [...['phrases', 'th', 'zh', 'zhs', 'ja', 'jas', 'en', 'enl', 'er', 'ex'].map(x => `data/${x}.json`), 'vendor/tesseract.min.js', 'vendor/worker.min.js', 'vendor/tesseract-core-simd-lstm.wasm.js', ...Object.values(OCR).map(x => `lang/${x}.traineddata.gz`)];
+const CACHE = 'ln-data-2', FILES = [...['phrases', 'th', 'zh', 'zhs', 'ja', 'jas', 'en', 'enl', 'er', 'ex', 'rad'].map(x => `data/${x}.json`), 'vendor/tesseract.min.js', 'vendor/worker.min.js', 'vendor/tesseract-core-simd-lstm.wasm.js', ...Object.values(OCR).map(x => `lang/${x}.traineddata.gz`)];
 const off = $('#off');
 async function missing() { const c = await caches.open(CACHE), r = []; for (const f of FILES) if (!(await c.match(f))) r.push(f); return r; }
 async function status() { const ok = 'caches' in window && 'serviceWorker' in navigator && !(await missing()).length; off.classList.toggle('ok', ok); off.textContent = ok ? 'พร้อมใช้ออฟไลน์ ✓' : 'เก็บไว้ใช้ออฟไลน์'; return ok; }
@@ -236,7 +275,7 @@ function about(msg) {
     el('p', { textContent: 'ไม่มีเน็ต: ใช้ประโยคจำเป็น ค้นคำ ดูตัวอย่าง อ่านรูป และแปลทีละคำได้' }),
     el('p', { textContent: 'มีเน็ต: ปุ่ม "แปลทั้งประโยค" จะส่งข้อความไปแปลที่ MyMemory จึงไม่ควรใส่ข้อมูลส่วนตัว' }),
     el('p', { className: 'note', textContent: 'บน iPhone: เปิดใน Safari กดปุ่มแชร์ แล้วเลือก "เพิ่มไปยังหน้าจอโฮม" จากนั้นเปิดแอปจากหน้าจอโฮมแล้วกดเก็บไว้ใช้ออฟไลน์อีกครั้ง' }),
-    el('p', { className: 'note', textContent: 'คำศัพท์: Langle, Wiktionary, CC-CEDICT, JMdict/EDRDG, WordNet (CC BY-SA 4.0) ความหมายไทยบางส่วนเขียนด้วย AI อาจมีผิด · ประโยคตัวอย่าง: Tatoeba (CC BY 2.0 FR) · อ่านรูป: Tesseract' }));
+    el('p', { className: 'note', textContent: 'คำศัพท์: Langle, Wiktionary, CC-CEDICT, JMdict/EDRDG, WordNet (CC BY-SA 4.0) · ส่วนประกอบตัวอักษร: Make Me a Hanzi (LGPL) ความหมายไทยบางส่วนเขียนด้วย AI อาจมีผิด · ประโยคตัวอย่าง: Tatoeba (CC BY 2.0 FR) · อ่านรูป: Tesseract' }));
 }
 setLang(from, to); renderSaved();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(status).catch(() => {}); else off.hidden = true;

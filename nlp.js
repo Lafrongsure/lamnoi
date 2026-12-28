@@ -43,6 +43,7 @@ const GRAM = new Map([['です','เป็น / ค่ะ ครับ'],['で�
 
 export function findJa(w) {
   const d = D.ja; if (!d) return null;
+  if (w === '今日は') return null; // ให้ตัดเป็น 今日 + は
   if (has(d, w)) return w;
   if (has(D.jas, w)) return D.jas[w][0];
   if (IKU.has(w)) return IKU.get(w);
@@ -120,6 +121,16 @@ function segEn(text) {
   return out;
 }
 
+export const isKanji = c => /[\u3400-\u9FFF]/.test(c);
+export function compounds(k, l) {
+  const r = [];
+  for (const [w, e] of Object.entries(D[l])) {
+    if (w === k || !e[1].length) continue;
+    if (l === 'en' ? !(w.includes(' ') && w.split(' ').includes(k)) : !(w.includes(k) && w.length <= k.length + 4)) continue;
+    r.push([l === 'en' ? e[2] : e[3], w]);
+  }
+  return r.sort((a, b) => a[0] - b[0] || a[1].length - b[1].length).map(x => x[1]);
+}
 const EN_G = { the: '(เจาะจงคำนาม)', a: 'หนึ่ง', an: 'หนึ่ง' };
 const splitG = g => g.replace(/\([^)]*\)|\[[^\]]*\]/g, '').split(/[,;]/).map(x => x.trim()).filter(Boolean);
 const enKeys = k => splitG(k || '').map(x => x.toLowerCase().replace(/^(to|a|an|the) /, ''));
@@ -155,8 +166,10 @@ export function readLine(text, l) {
     if (s.k === '何') return /^(です|で|の|に)/.test(arr[i0 + 1]?.t || '') ? 'なん' : 'なに';
     if (s.k === '他') return 'ほか';
     // เก็บส่วนที่ผัน: 食べます -> たべます
-    let i = 0; while (i < s.t.length && i < s.k.length && s.t[i] === s.k[i]) i++;
-    const tail = s.k.slice(i), rd = D.ja[s.k][0];
+    const rd = D.ja[s.k][0], base = [s.k, ...(D.ja[s.k][5] || [])].find(x => x[0] === s.t[0]) || '';
+    if (!base || base === s.t) return rd;
+    let i = 0; while (i < s.t.length && i < base.length && s.t[i] === base[i]) i++;
+    const tail = base.slice(i);
     return rd.endsWith(tail) ? rd.slice(0, rd.length - tail.length) + s.t.slice(i) : rd;
   }).join('').trim();
 }
@@ -175,10 +188,12 @@ export function matchPhrases(t, l) {
   }).filter(x => x[0] > .5).sort((a, b) => b[0] - a[0]).slice(0, 4);
 }
 const SKIP = /\b(sex|fuck|shit|bitch|rape|suicide|kill|murder|damn|bastard|naked|penis|whore|stupid|idiot)/i;
+const jk = new Map();
+const jaKeys = p => { if (!jk.has(p)) jk.set(p, new Set(segment(p[4], 'ja').map(s => s.k))); return jk.get(p); };
 export function examples(k, l, forms = [k]) {
   const re = l === 'en' ? new RegExp(`\\b(${forms.map(f => f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\b`, 'i') : null;
   const hit = s => re ? re.test(s) : forms.some(f => s.includes(f));
-  const own = D.phrases.filter(p => hit(p[COL[l]]) || (l === 'ja' && segment(p[4], 'ja').some(s => s.k === k)));
+  const own = D.phrases.filter(p => hit(p[COL[l]]) || (l === 'ja' && jaKeys(p).has(k)));
   const big = (l === 'zh' || l === 'en') && D.ex ? D.ex.filter(x => hit(l === 'zh' ? x[0] : x[1]) && !SKIP.test(x[1])) : [];
   if (l === 'en') big.sort((a, b) => a[1].length - b[1].length);
   return { own, big };
