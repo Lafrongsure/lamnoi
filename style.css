@@ -198,3 +198,4 @@ mark{border:0;color:var(--g);font-weight:600}
 .tk-h{margin:0;padding-left:26px;font-size:18px;color:var(--sub)}.tk-h li{padding:4px 0}.tk-c{margin:0;font-size:17px;color:var(--ink);background:var(--tint);border-radius:8px;padding:10px 14px}
 .tk button small{display:block;font-size:13px;font-weight:400;opacity:.85;line-height:1.3}.tk-p.them .tk-b button{padding-block:6px}
 .tk-say svg{vertical-align:-5px}
+.call .btn{display:grid;place-items:center;text-decoration:none;background:#c8321f;border-color:#c8321f;color:#fff;font-weight:600;font-size:18px}

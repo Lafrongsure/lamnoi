@@ -45,7 +45,8 @@ drug|Drug allergy|药物过敏|薬のアレルギー|약물 알레르기
 ill|Medical conditions|健康状况|持病・体の状態|건강 상태
 blood|Blood type|血型|血液型|혈액형
 tel|Emergency contact|紧急联系人|緊急連絡先|비상 연락처`).map(r => [r.th, r]));
-const TEL = { ja: 'รถพยาบาลในญี่ปุ่น โทร 119', zh: 'รถพยาบาลในจีน โทร 120 (ไต้หวันและมาเก๊าใช้เบอร์อื่น)', ko: 'รถพยาบาลในเกาหลี โทร 119', en: '' };
+// เบอร์รถพยาบาล (เช็กเมื่อ 28 ธ.ค. 2026)
+const TEL = { ja: [['ญี่ปุ่น', '119']], zh: [['จีน', '120'], ['ไต้หวัน', '119'], ['ฮ่องกง', '999'], ['มาเก๊า', '999']], ko: [['เกาหลีใต้', '119']], en: [['ไทย', '1669'], ['ยุโรป (EU)', '112'], ['อังกฤษ', '999'], ['สหรัฐ แคนาดา', '911']] };
 
 export function cards(x) { // คืนกล่องสรุปสำหรับหน้า "ของฉัน"
   const { el, store, show, dlg, say, thai } = x; let me = store.get('me', {});
@@ -54,7 +55,7 @@ export function cards(x) { // คืนกล่องสรุปสำหร�
   const root = el('div', { className: 'mine' });
   function draw() {
     root.replaceChildren(el('h2', { textContent: 'บัตรของฉัน' }), el('p', { className: 'note', textContent: any() ? 'ยื่นให้ร้าน คนขับ หรือหมอดูได้เลย ใช้ได้ตอนไม่มีเน็ต' : 'กรอกครั้งเดียวว่าแพ้อะไร ไม่กินอะไร พักที่ไหน แล้วยื่นให้เขาดูเป็นภาษานั้นได้เลย' }),
-      el('div', { className: 'go' }, (me.alg?.length || me.not?.length) && b('ร้านอาหาร', 'food'), me.hotel && b('แท็กซี่ไปที่พัก', 'taxi'), (['drug', 'name', 'blood', 'tel'].some(k => me[k]) || me.ill?.length || me.alg?.length) && b('หาหมอ', 'med'), el('button', { className: 'btn sos', textContent: 'เรียกรถพยาบาล', onclick: () => view('sos') })),
+      el('div', { className: 'go' }, (me.alg?.length || me.not?.length) && b('ร้านอาหาร', 'food'), me.hotel && b('แท็กซี่ไปที่พัก', 'taxi'), (['drug', 'name', 'blood', 'tel'].some(k => me[k]) || me.ill?.length || me.alg?.length) && b('หาหมอ', 'med'), el('button', { className: 'btn sos', textContent: 'ฉุกเฉิน ต้องการรถพยาบาล', onclick: () => view('sos') })),
       el('button', { className: any() ? 'lnk' : 'btn main wide', textContent: any() ? 'แก้ข้อมูลในบัตร' : 'ทำบัตรของฉัน', onclick: edit }));
   }
   const b = (t, k) => el('button', { className: 'btn main', textContent: t, onclick: () => view(k) });
@@ -77,8 +78,8 @@ export function cards(x) { // คืนกล่องสรุปสำหร�
     const row = (k, v) => v && (k !== 'tel' && read.push(S[k][l] + comma + v + full), 1) && el('p', { className: 'c-k' }, el('span', { lang: l, textContent: S[k][l] }), el('b', { lang: l, textContent: v }));
     const body = kind === 'food' ? [me.alg?.length && [line('alg', 1), list('alg', ALG), me.bad && el('div', { className: 'c-w' }, line('bad')), line('ask')], me.not?.length && [line('not', 1), list('not', NOT)]]
       : kind === 'taxi' ? [line('go', 1), el('p', { className: 'c-a', textContent: me.hotel })]
-      : [kind === 'sos' && [line('amb', 1), TEL[l] && el('p', { className: 'note', textContent: TEL[l] })], (kind === 'med' || any()) && line('med', 1), row('name', me.name), row('drug', me.drug), row('ill', ILL.filter(r => me.ill?.includes(r.th)).map(r => r[l]).join(comma)), me.alg?.length && [line('alg'), list('alg', ALG)], row('blood', me.blood), row('tel', me.tel)];
-    show(dlg, bar(edit), el('div', { className: 'chips seg' }, LS.map(q => el('button', { textContent: x.LANG[q], className: q === l ? 'on' : '', onclick: () => view(kind, q) }))), el('div', { className: 'card' }, ...body.flat(3).filter(Boolean)),
+      : [kind === 'sos' && line('amb', 1), (kind === 'med' || any()) && line('med', 1), row('name', me.name), row('drug', me.drug), row('ill', ILL.filter(r => me.ill?.includes(r.th)).map(r => r[l]).join(comma)), me.alg?.length && [line('alg'), list('alg', ALG)], row('blood', me.blood), row('tel', me.tel)];
+    show(dlg, bar(edit), el('div', { className: 'chips seg' }, LS.map(q => el('button', { textContent: x.LANG[q], className: q === l ? 'on' : '', onclick: () => view(kind, q) }))), kind === 'sos' ? el('div', { className: 'call' }, el('div', { className: 'go' }, TEL[l].map(([c, n]) => el('a', { className: 'btn', href: 'tel:' + n, textContent: `โทร ${n} (${c})` }))), el('p', { className: 'note', textContent: 'แตะปุ่มแดงเพื่อโทร หรือยื่นข้อความข้างล่างให้คนแถวนั้นช่วยเรียกให้' })) : '', el('div', { className: 'card' }, ...body.flat(3).filter(Boolean)),
       el('button', { className: 'btn wide', textContent: 'อ่านออกเสียงให้เขาฟัง', onclick: () => say(read.join(l === 'en' || l === 'ko' ? ' ' : ''), l) }));
   }
   draw(); return root;
