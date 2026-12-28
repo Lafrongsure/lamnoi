@@ -39,7 +39,7 @@ const tha = (t, l, p, main) => { const r = showTh && l !== 'th' && t ? N.thai(t,
 function resultCard(t, l, rd, label, src, p) {
   if (rd && rd.replace(/[。！？]/g, '') === t.replace(/[。！？]/g, '')) rd = '';
   return el('div', { className: 'sign' }, el('div', { className: 'in' },
-    el('p', { className: 'src', textContent: label }), el('p', { className: 'res', lang: l, textContent: t }),
+    el('p', { className: 'src' }, el('span', { className: 'lg lg-' + l, textContent: LANG[l] }), label.replace(LANG[l], '').replace(' · ', ' ')), el('p', { className: 'res', lang: l, textContent: t }),
     rd && el('p', { className: 'rd', textContent: rd }), tha(t, l, p, 1),
     el('div', { className: 'tools' },
       el('button', { textContent: 'ฟังเสียง', onclick: () => say(t, l) }),
@@ -78,7 +78,7 @@ async function word(k, l, surface = k, back) {
   if (l === 'th') { // คำไทย: แสดงคำแปลทั้ง 3 ภาษา
     await N.needAll();
     return show($('#word'), closer(back), el('div', { className: 'sign' }, el('div', { className: 'head' }, el('div', { className: 'h', textContent: k }))),
-      ['en', 'zh', 'ja', 'ko'].map(x => (N.data.th[k][1][x] || []).length ? [el('h2', { textContent: LANG[x] }), el('div', {}, N.data.th[k][1][x].map(w => wordRow(w, x, again)))] : []).flat());
+      ['en', 'zh', 'ja', 'ko'].map(x => (N.data.th[k][1][x] || []).length ? [el('h2', { className: 'lgh' }, el('span', { className: 'lg lg-' + x, textContent: LANG[x] })), el('div', {}, N.data.th[k][1][x].map(w => wordRow(w, x, again)))] : []).flat());
   }
   if (N.data[l][k]) show($('#word'), closer(back), entry(k, l, surface, again));
 }

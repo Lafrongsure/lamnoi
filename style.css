@@ -88,3 +88,10 @@ mark{border:0;color:var(--g);font-weight:600}
 :lang(ko){font-family:"Apple SD Gothic Neo","Noto Sans CJK KR","Noto Sans KR",sans-serif}
 .link{display:inline-flex;align-items:center;min-height:44px;text-decoration:none}
 #info .btn{margin:4px 6px 4px 0}
+
+/* สีไฮไลต์ประจำภาษา แก้สีตรงนี้ได้ */
+:root{--l-th:#ffe58a;--l-en:#bfe0ff;--l-zh:#ffc9c2;--l-ja:#f3cdf0;--l-ko:#c4efc9}
+@media(prefers-color-scheme:dark){:root{--l-th:#6b5710;--l-en:#1f4f78;--l-zh:#7a2f28;--l-ja:#693563;--l-ko:#22602f}}
+.lg{color:var(--ink);font-weight:600;padding:2px 10px;border-radius:4px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.lg-th{background:var(--l-th)}.lg-en{background:var(--l-en)}.lg-zh{background:var(--l-zh)}.lg-ja{background:var(--l-ja)}.lg-ko{background:var(--l-ko)}
+.lgh{font-size:18px;margin-top:26px}.src{margin-bottom:6px}
