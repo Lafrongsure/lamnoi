@@ -1,0 +1,56 @@
+// หน้าติดตั้ง: รู้เองว่าเปิดจากที่ไหน แล้วบอกขั้นตอนให้ตรงเครื่อง
+const ua = navigator.userAgent;
+const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const android = /Android/.test(ua);
+export const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+export const place = installed ? 'app' : /\bLine\//i.test(ua) ? 'line' : /FBAN|FBAV|Instagram|TikTok|musical_ly|Bytedance|Messenger|Twitter/i.test(ua) ? 'inapp' : ios ? 'ios' : android ? 'android' : 'desktop';
+const URL0 = location.origin + location.pathname.replace(/index\.html$/, '');
+let prompt = null; const waiting = new Set();
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; waiting.forEach(f => f()); });
+
+const ICON = {
+  share: '<path d="M12 15V3m0 0L8 7m4-4 4 4M6 11H5v10h14V11h-1"/>',
+  dots: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>',
+  vdots: '<circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/>',
+  add: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h10"/>',
+};
+const ic = n => `<svg class="ic" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n]}</svg>`;
+const step = (...rows) => `<ol class="steps">${rows.map(r => `<li><div>${r}</div></li>`).join('')}</ol>`;
+const opened = '<img src="icon-192.png" alt="" width="34" height="34"> เปิดจากไอคอนนี้บนหน้าจอโฮม';
+
+// dl(onProgress) = ฟังก์ชันโหลดคลังคำจาก app.js
+export function open(dlg, dl) {
+  const head = (t, s) => `<img class="logo" src="icon-192.png" alt="" width="84" height="84"><h1>${t}</h1><p class="note">${s}</p>`;
+  const skip = t => `<button class="lnk2" data-a="close">${t}</button>`;
+  const sub = 'แปล ไทย จีน ญี่ปุ่น เกาหลี อังกฤษ ใช้ได้แม้ไม่มีเน็ต';
+  const stuck = new URLSearchParams(location.search).has('openExternalBrowser');
+  const browser = ios ? 'Safari' : 'Chrome';
+  const views = {
+    line: () => head('ติดตั้งล่ามน้อย', sub) +
+      (stuck ? step(`กด ${ic('vdots')} มุมขวาล่างของ LINE`, `เลือก <b>เปิดในเบราว์เซอร์อื่น</b>`) : `<button class="btn main wide" data-a="ext">ติดตั้งแอป</button><p class="note">จะเปิดใน ${browser} เพราะติดตั้งจากใน LINE ไม่ได้<br>ถ้าไม่เปิดให้ กด ${ic('vdots')} มุมขวาล่าง แล้วเลือกเปิดในเบราว์เซอร์อื่น</p>`) + skip('ใช้ใน LINE ไปก่อน'),
+    inapp: () => head('ติดตั้งล่ามน้อย', sub) + step(`กด ${ic('dots')} มุมจอ`, `เลือก <b>เปิดใน ${browser}</b> หรือ <b>เปิดในเบราว์เซอร์</b>`) + `<button class="btn wide" data-a="copy">คัดลอกลิงก์ไปเปิดเอง</button>` + skip('ใช้ตรงนี้ไปก่อน'),
+    ios: () => head('ติดตั้งล่ามน้อย', sub) + step(`กดปุ่มแชร์ ${ic('share')}<small>ไม่เห็น? กด ${ic('dots')} หรือ ${ic('menu')} ข้างช่องลิงก์ก่อน</small>`, `เลื่อนลง กด <b>เพิ่มไปยังหน้าจอโฮม</b> ${ic('add')}`, opened) + '<p class="note">ไม่ต้องใช้ App Store และไม่เสียเงิน</p>' + skip('ใช้บนเว็บไปก่อน'),
+    android: () => head('ติดตั้งล่ามน้อย', sub) + (prompt ? '<button class="btn main wide" data-a="install">ติดตั้งแอป</button>' : step(`กด ${ic('vdots')} มุมขวาบน`, `เลือก <b>ติดตั้งแอป</b> หรือ <b>เพิ่มลงในหน้าจอหลัก</b>`, opened)) + '<p class="note">ไม่ต้องใช้ Play Store และไม่เสียเงิน</p>' + skip('ใช้บนเว็บไปก่อน'),
+    app: () => head('อีกขั้นเดียว', 'โหลดคลังคำเก็บไว้ในเครื่อง จะได้ใช้ตอนไม่มีเน็ต') + '<button class="btn main wide" data-a="dl">โหลดคลังคำ (ประมาณ 30 MB)</button><p class="note" data-s>ต่อ Wi-Fi ไว้จะดีที่สุด</p><progress max="1" value="0" hidden></progress>' + skip('ไว้ทีหลัง'),
+  };
+  const view = views[place]; if (!view) return false;
+  const draw = () => { dlg.innerHTML = `<div class="inst">${view()}</div>`; };
+  if (place === 'android') { waiting.clear(); waiting.add(() => dlg.open && draw()); }
+  dlg.onclick = async e => {
+    const b = e.target.closest('[data-a]'); if (!b) return;
+    const a = b.dataset.a;
+    if (a === 'close') dlg.close();
+    if (a === 'ext') location.href = URL0 + '?openExternalBrowser=1';
+    if (a === 'copy') { try { await navigator.clipboard.writeText(URL0); b.textContent = `คัดลอกแล้ว ไปวางใน ${browser} ได้เลย`; } catch { b.textContent = URL0; } }
+    if (a === 'install' && prompt) { const p = prompt; prompt = null; p.prompt(); const r = await p.userChoice.catch(() => ({})); if (r.outcome === 'accepted') dlg.innerHTML = `<div class="inst">${head('ติดตั้งแล้ว', 'เปิดล่ามน้อยจากไอคอนบนหน้าจอหลักได้เลย')}${skip('ปิด')}</div>`; else draw(); }
+    if (a === 'dl') {
+      const s = dlg.querySelector('[data-s]'), bar = dlg.querySelector('progress'), sk = dlg.querySelector('[data-a=close]');
+      b.disabled = true; bar.hidden = false; sk.hidden = true; s.textContent = 'กำลังโหลด อย่าเพิ่งปิดแอป';
+      const ok = await dl(p => { bar.value = p; b.textContent = `กำลังโหลด ${Math.round(p * 100)}%`; });
+      if (ok) dlg.innerHTML = `<div class="inst">${head('พร้อมใช้แล้ว', 'ไม่มีเน็ตก็เปิดใช้ได้เลย')}<button class="btn main wide" data-a="close">เริ่มใช้</button></div>`;
+      else { b.disabled = false; b.textContent = 'โหลดต่อ'; sk.hidden = false; s.textContent = 'โหลดไม่ครบ เช็กเน็ตแล้วกดโหลดต่อ ส่วนที่โหลดแล้วไม่ต้องโหลดใหม่'; }
+    }
+  };
+  draw(); if (!dlg.open) { dlg.showModal(); dlg.tabIndex = -1; dlg.focus(); } return true;
+}

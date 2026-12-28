@@ -12,6 +12,9 @@
 | แปลทั้งประโยคที่ใช้บ่อย (อยากกิน… ขอ… …อยู่ที่ไหน) | ✓ | ✓ |
 | แปลประโยคอื่นๆ (MyMemory) | – | ✓ |
 
+## ส่งให้เพื่อน
+ใช้ลิงก์ `https://lafrongsure.github.io/lamnoi/?openExternalBrowser=1` ถ้าส่งทาง LINE จะเปิดใน Safari/Chrome ให้เลย หน้าแรกจะบอกวิธีติดตั้งตามเครื่องเอง (`install.js`)
+
 ## ลองในเครื่อง
 ```
 python3 -m http.server 8000

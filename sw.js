@@ -1,6 +1,6 @@
 // เปลี่ยนเลข SHELL ทุกครั้งที่แก้โค้ด แอปในเครื่องเพื่อนจะอัปเดตเองเมื่อมีเน็ต
-const SHELL = 'ln-shell-7', DATA = 'ln-data-2';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'nlp.js', 'thairead.js', 'pattern.js', 'manifest.webmanifest', 'data/phrases.json', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
+const SHELL = 'ln-shell-8', DATA = 'ln-data-2';
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'nlp.js', 'thairead.js', 'pattern.js', 'install.js', 'manifest.webmanifest', 'data/phrases.json', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('ln-') && x !== SHELL && x !== DATA).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

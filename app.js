@@ -1,4 +1,5 @@
 import * as N from './nlp.js';
+import { place, open as openInstall } from './install.js';
 const $ = s => document.querySelector(s);
 const LANG = { th: 'ไทย', zh: 'จีน', ja: 'ญี่ปุ่น', en: 'อังกฤษ', ko: 'เกาหลี' };
 const VOICE = { th: 'th-TH', zh: 'zh-CN', ja: 'ja-JP', en: 'en-US', ko: 'ko-KR' };
@@ -281,15 +282,25 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = () => tab(b.dat
 const CACHE = 'ln-data-2', FILES = [...['th', 'zh', 'zhs', 'ja', 'jas', 'en', 'enl', 'er', 'ex', 'rad', 'ko', 'kol', 'thko', 'erko'].map(x => `data/${x}.json`), 'vendor/tesseract.min.js', 'vendor/worker.min.js', 'vendor/tesseract-core-simd-lstm.wasm.js', ...Object.values(OCR).map(x => `lang/${x}.traineddata.gz`)];
 const off = $('#off');
 async function missing() { const c = await caches.open(CACHE), r = []; for (const f of FILES) if (!(await c.match(f))) r.push(f); return r; }
-async function status() { const ok = 'caches' in window && 'serviceWorker' in navigator && !(await missing()).length; off.classList.toggle('ok', ok); off.textContent = ok ? 'พร้อมใช้ออฟไลน์ ✓' : 'เก็บไว้ใช้ออฟไลน์'; return ok; }
+async function status() { const ok = 'caches' in window && 'serviceWorker' in navigator && !(await missing()).length; if (mobileWeb) { off.textContent = 'ติดตั้งแอป'; return ok; } off.classList.toggle('ok', ok); off.textContent = ok ? 'พร้อมใช้ออฟไลน์ ✓' : 'เก็บไว้ใช้ออฟไลน์'; return ok; }
+// โหลดคลังคำทั้งหมดลงเครื่อง (ถ้าหลุดกลางทาง กดใหม่แล้วโหลดต่อเฉพาะที่ขาด)
+async function download(onp) {
+  try {
+    await navigator.serviceWorker.ready; navigator.storage?.persist?.();
+    const c = await caches.open(CACHE), m = await missing(); let i = FILES.length - m.length; onp(i / FILES.length);
+    for (const f of m) { const r = await fetch(f, { cache: 'reload' }); if (!r.ok) throw new Error(f); await c.put(f, r); onp(++i / FILES.length); }
+    return await status();
+  } catch (e) { console.error(e); return false; }
+}
+const mobileWeb = ['line', 'inapp', 'ios', 'android'].includes(place); // ยังไม่ได้ติดตั้ง
 off.onclick = async () => {
+  if (mobileWeb) return openInstall($('#inst'), download);
   if (off.classList.contains('ok')) return about();
-  if (!('serviceWorker' in navigator)) return about('เบราว์เซอร์นี้เก็บไว้ใช้ออฟไลน์ไม่ได้ ลองเปิดด้วย Safari ผ่านลิงก์ https');
+  if (!('serviceWorker' in navigator)) return about('เบราว์เซอร์นี้เก็บไว้ใช้ออฟไลน์ไม่ได้ ลองเปิดด้วย Safari หรือ Chrome');
+  if (place === 'app') return openInstall($('#inst'), download);
   off.disabled = true;
-  try { await navigator.serviceWorker.ready; navigator.storage?.persist?.(); const c = await caches.open(CACHE), m = await missing(); let i = FILES.length - m.length;
-    for (const f of m) { off.textContent = `กำลังเก็บ ${Math.round(i++ / FILES.length * 100)}%`; const r = await fetch(f, { cache: 'reload' }); if (!r.ok) throw new Error(f); await c.put(f, r); }
-    await status(); about('เก็บครบแล้ว ปิดเน็ตแล้วเปิดแอปนี้ได้เลย ลองเปิดโหมดเครื่องบินเช็กดูก่อนเดินทาง');
-  } catch (e) { console.error(e); off.textContent = 'เก็บไม่ครบ กดลองอีกครั้ง'; }
+  const ok = await download(p => (off.textContent = `กำลังเก็บ ${Math.round(p * 100)}%`));
+  if (ok) about('เก็บครบแล้ว ปิดเน็ตแล้วเปิดแอปนี้ได้เลย ลองเปิดโหมดเครื่องบินเช็กดูก่อนเดินทาง'); else off.textContent = 'เก็บไม่ครบ กดลองอีกครั้ง';
   off.disabled = false;
 };
 function about(msg) {
@@ -300,7 +311,6 @@ function about(msg) {
     el('button', { className: 'btn', textContent: auto ? 'ปิดการแปลผ่านเน็ตอัตโนมัติ' : 'เปิดการแปลผ่านเน็ตอัตโนมัติ', onclick: () => { auto = !auto; store.set('auto', auto); $('#info').close(); run(); } }), ' ',
     el('button', { className: 'btn', textContent: showTh ? 'ซ่อนคำอ่านไทย' : 'แสดงคำอ่านไทย', onclick: () => { showTh = !showTh; store.set('thread', showTh); $('#info').close(); run(); renderPh(); } }),
     el('p', { className: 'note', textContent: 'คำอ่านไทยเป็นเสียงใกล้เคียง กดฟังเสียงประกอบจะแม่นกว่า' }),
-    el('p', { className: 'note', textContent: 'บน iPhone: เปิดใน Safari กดปุ่มแชร์ แล้วเลือก "เพิ่มไปยังหน้าจอโฮม" จากนั้นเปิดแอปจากหน้าจอโฮมแล้วกดเก็บไว้ใช้ออฟไลน์อีกครั้ง' }),
     el('p', { className: 'note', textContent: 'คำศัพท์: Langle, Wiktionary, CC-CEDICT, JMdict/EDRDG, WordNet (CC BY-SA 4.0) · ส่วนประกอบตัวอักษร: Make Me a Hanzi (LGPL) ความหมายไทยบางส่วนเขียนด้วย AI อาจมีผิด · ประโยคตัวอย่าง: Tatoeba (CC BY 2.0 FR) · อ่านรูป: Tesseract' }));
 }
 setLang(from, to); renderSaved();
@@ -310,5 +320,9 @@ if ('serviceWorker' in navigator) {
   const swap = () => { if (fresh && !$('#in').value && !off.disabled && !document.querySelector('dialog[open]')) location.reload(); };
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { fresh = true; swap(); } });
   document.addEventListener('visibilitychange', () => { swap(); if (!document.hidden) navigator.serviceWorker.getRegistration().then(g => g?.update()).catch(() => {}); });
-  navigator.serviceWorker.register('sw.js').then(status).catch(() => {});
-} else off.hidden = true;
+  navigator.serviceWorker.register('sw.js').then(status).then(ok => { if (place === 'app' && !ok) openInstall($('#inst'), download); }).catch(() => {});
+} else if (!mobileWeb) off.hidden = true;
+if (mobileWeb) { // เปิดบนมือถือครั้งแรก: ชวนติดตั้งก่อน (กดข้ามแล้วไม่ถามซ้ำ 3 วัน)
+  off.textContent = 'ติดตั้งแอป';
+  if (Date.now() - store.get('skip', 0) > 3 * 864e5) { openInstall($('#inst'), download); $('#inst').addEventListener('close', () => store.set('skip', Date.now()), { once: true }); }
+}
